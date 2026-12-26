@@ -1,0 +1,21 @@
+{
+  "coach_name": "DriveCoach",
+  "pick_lang": "SELECT LANGUAGE",
+  "free_roam": "FREE ROAM",
+  "lessons": "ACADEMY LESSONS",
+  "score": "SCORE",
+  "pass": "LICENSE TEST PASSED!",
+  "fail": "TEST FAILED — TRY AGAIN",
+  "red_light": "DriveCoach: Red light jumped! (-25)",
+  "no_ind": "DriveCoach: Use turn indicator before turning! (-10)",
+  "overspeed": "DriveCoach: Slow down! Speed limit exceeded (-10)",
+  "high_beam": "DriveCoach: Dip High Beam for oncoming traffic! (-10)",
+  "fog_haz": "DriveCoach: Turn on Hazard Lights in dense fog! (-8)",
+  "crash": "DriveCoach: Impact detected! Control speed (-12)",
+  "l_8fig": "Bike: RTO 8-Figure Test",
+  "l_apex": "Bike: 4-Stage Apex Cornering",
+  "l_park": "Car: Parallel Parking",
+  "l_hill": "Car: Slope Hill-Hold Start",
+  "l_night": "Night Highway: Beam Dipping",
+  "l_monsoon": "Monsoon Ghats: Wet & Fog Survival"
+}
