@@ -18,10 +18,11 @@ var ind_right: bool = false
 var horn_on: bool = false
 var _ind_t: float = 0.0
 var _abs_t: float = 0.0
+var _gas_s: float = 0.0
 var _prev_vel := Vector3.ZERO
 
-const GEAR_RATIOS := {1: 3.35, 2: 2.18, 3: 1.50, 4: 1.10, 5: 0.84}
-const GEAR_ROT := {-1: Vector3(-16, 0, -14), 0: Vector3.ZERO, 1: Vector3(16, 0, 14), 2: Vector3(-16, 0, 14), 3: Vector3(16, 0, 0), 4: Vector3(-16, 0, 0), 5: Vector3(16, 0, -14)}
+const GEAR_RATIOS := {1: 3.40, 2: 2.25, 3: 1.56, 4: 1.15, 5: 0.88, 6: 0.70}
+const GEAR_ROT := {-1: Vector3(-16, 0, -14), 0: Vector3.ZERO, 1: Vector3(16, 0, 14), 2: Vector3(-16, 0, 14), 3: Vector3(16, 0, 0), 4: Vector3(-16, 0, 0), 5: Vector3(16, 0, -14), 6: Vector3(-16, 0, -14)}
 
 func _ready() -> void:
     mass = 1420.0
@@ -52,58 +53,54 @@ func _build_wheels(cv) -> void:
 func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake: bool) -> float:
     var kmh: float = linear_velocity.length() * 3.6
     var fwd_vel: float = linear_velocity.dot(global_transform.basis.z)
-    steering = move_toward(steering, steer_in * lerpf(0.50, 0.15, clampf(kmh / 135.0, 0.0, 1.0)), delta * 3.6)
+    var lat_vel: float = absf(linear_velocity.dot(global_transform.basis.x))
+    var steer_rate: float = 3.2 if absf(steer_in) > 0.05 else 5.8
+    steering = move_toward(steering, steer_in * lerpf(0.50, 0.15, clampf(kmh / 145.0, 0.0, 1.0)), delta * steer_rate)
     vis["steer_wheel"].rotation.z = -steering * 2.4
     vis["driver_head"].visible = (cam_mode != 2)
     vis["arm_l"].position.y = 0.84 - steering * 0.14
     vis["arm_r"].position.y = 0.84 + steering * 0.14
 
-    var mvp: SubViewport = vis["mirror_vp"]
-    if cam_mode == 2:
-        mvp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-        var mcam: Camera3D = vis["mirror_cam"]
-        mcam.global_position = to_global(Vector3(0.0, 1.38, -1.65))
-        mcam.look_at(to_global(Vector3(0.0, 1.24, -30.0)), global_transform.basis.y)
-    else:
-        mvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-
+    _gas_s = move_toward(_gas_s, gas, delta * 5.2)
     if auto_gear:
         if brk > 0.1 and fwd_vel < 1.0: gear = -1
         elif gear <= 0 and gas > 0.1: gear = 1
         elif gear > 0:
             if kmh > 32.0 and gear == 1: gear = 2
-            elif kmh > 64.0 and gear == 2: gear = 3
-            elif kmh > 100.0 and gear == 3: gear = 4
-            elif kmh > 140.0 and gear == 4: gear = 5
+            elif kmh > 62.0 and gear == 2: gear = 3
+            elif kmh > 96.0 and gear == 3: gear = 4
+            elif kmh > 132.0 and gear == 4: gear = 5
+            elif kmh > 168.0 and gear == 5: gear = 6
             elif kmh < 22.0 and gear == 2: gear = 1
             elif kmh < 50.0 and gear == 3: gear = 2
-            elif kmh < 84.0 and gear == 4: gear = 3
-            elif kmh < 122.0 and gear == 5: gear = 4
+            elif kmh < 82.0 and gear == 4: gear = 3
+            elif kmh < 118.0 and gear == 5: gear = 4
+            elif kmh < 152.0 and gear == 6: gear = 5
 
     var ratio: float = float(GEAR_RATIOS.get(gear, 0.0))
-    var target_rpm: float = clampf(900.0 + kmh * 45.0 * maxf(0.7, ratio * 0.6) + gas * 1400.0, 850.0, 7200.0)
-    if gear != prev_gear: rpm = maxf(1350.0, rpm * 0.72); prev_gear = gear
-    rpm = move_toward(rpm, target_rpm, delta * 4500.0)
-    for rw in rear_wheels: rw.wheel_friction_slip = 1.20 if handbrake else 4.0
+    var target_rpm: float = clampf(900.0 + kmh * 44.0 * maxf(0.65, ratio * 0.58) + _gas_s * 1450.0, 850.0, 7200.0)
+    if gear != prev_gear:
+        rpm = maxf(1350.0, rpm * 0.72); prev_gear = gear
+        if car_audio: car_audio.play_shift()
+    rpm = move_toward(rpm, target_rpm, delta * 4600.0)
+    for rw in rear_wheels: rw.wheel_friction_slip = 1.15 if handbrake else 4.0
     _abs_t += delta * 24.0
     if handbrake: engine_force = 0.0; brake = 42.0
     elif brk > 0.1 and fwd_vel > 1.5 and gear >= 0:
-        var abs_mod: float = 0.88 if (kmh > 25.0 and int(_abs_t) % 2 == 0) else 1.0
-        engine_force = 0.0; brake = 40.0 * brk * abs_mod
+        engine_force = 0.0; brake = 40.0 * brk * (0.88 if (kmh > 25.0 and int(_abs_t) % 2 == 0) else 1.0)
     elif gear == -1 and (brk > 0.1 or (not auto_gear and gas > 0.1)):
-        engine_force = -2550.0 * (gas if not auto_gear else brk); brake = 0.0
-    elif gear > 0 and gas > 0.1:
-        engine_force = 1520.0 * ratio * gas; brake = 0.0
+        engine_force = -2550.0 * (_gas_s if not auto_gear else brk); brake = 0.0
+    elif gear > 0 and _gas_s > 0.05:
+        engine_force = 1520.0 * ratio * _gas_s; brake = 0.0
     elif gear != 0 and kmh < 2.0 and absf(global_transform.basis.z.y) > 0.04:
         engine_force = 0.0; brake = 26.0
     else:
-        engine_force = 0.0; brake = 4.5 + ratio * 1.4
+        engine_force = 0.0; brake = 4.5 + ratio * 1.5
 
     var accel_local := (linear_velocity - _prev_vel) / maxf(delta, 0.001); _prev_vel = linear_velocity
     var br: Node3D = vis["body_root"]
     br.rotation.x = lerpf(br.rotation.x, clampf(-accel_local.dot(global_transform.basis.z) * 0.0022, -0.04, 0.04), clampf(delta * 8.0, 0.0, 1.0))
     br.rotation.z = lerpf(br.rotation.z, clampf(steering * clampf(kmh / 55.0, 0.0, 1.0) * 0.055, -0.045, 0.045), clampf(delta * 8.0, 0.0, 1.0))
-    vis["rpm_piv"].rotation.z = deg_to_rad(lerpf(125.0, -125.0, clampf((rpm - 850.0) / 6350.0, 0.0, 1.0)))
     vis["gear_piv"].rotation_degrees = vis["gear_piv"].rotation_degrees.lerp(GEAR_ROT.get(gear, Vector3.ZERO), clampf(delta * 12.0, 0.0, 1.0))
     vis["hb_piv"].rotation.x = lerpf(vis["hb_piv"].rotation.x, deg_to_rad(28.0 if handbrake else 0.0), clampf(delta * 12.0, 0.0, 1.0))
     vis["ped_b"].rotation.x = deg_to_rad(42.0 if brk > 0.1 else 25.0)
@@ -114,10 +111,20 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
     var blink_b: bool = (int(_ind_t) % 2 == 0); var blink: float = 3.2 if blink_b else 0.0
     vis["ind_l_mat"].emission_energy_multiplier = blink if ind_left else 0.0
     vis["ind_r_mat"].emission_energy_multiplier = blink if ind_right else 0.0
-    vis["dash_ind_l"].emission_energy_multiplier = blink if ind_left else 0.0
-    vis["dash_ind_r"].emission_energy_multiplier = blink if ind_right else 0.0
-    vis["dash_lbl"].text = "%03d\n%s" % [int(kmh), "R" if gear == -1 else ("N" if gear == 0 else str(gear))]
-    if car_audio: car_audio.update_audio(rpm, gas, (ind_left or ind_right) and blink_b, horn_on)
+
+    var mvp: SubViewport = vis["mirror_vp"]; var cvp: SubViewport = vis["cluster_vp"]
+    if cam_mode == 2:
+        mvp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; cvp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+        var mcam: Camera3D = vis["mirror_cam"]
+        mcam.global_position = to_global(Vector3(0.0, 1.38, -1.65)); mcam.look_at(to_global(Vector3(0.0, 1.24, -30.0)), global_transform.basis.y)
+        var cui = vis["cluster_ui"]
+        cui.kmh = int(kmh); cui.rpm = rpm; cui.gear_str = "R" if gear == -1 else ("N" if gear == 0 else str(gear))
+        cui.ind_l = ind_left and blink_b; cui.ind_r = ind_right and blink_b; cui.lights = lights_on; cui.queue_redraw()
+    else:
+        mvp.render_target_update_mode = SubViewport.UPDATE_DISABLED; cvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+    var slip: float = clampf((lat_vel - 4.5) / 10.0, 0.0, 1.0) if kmh > 18.0 else 0.0
+    if handbrake and kmh > 14.0: slip = maxf(slip, 0.75)
+    if car_audio: car_audio.update_audio(rpm, _gas_s, kmh, slip, (ind_left or ind_right) and blink_b, horn_on)
     return kmh
 
 func toggle_lights() -> void:
@@ -125,5 +132,5 @@ func toggle_lights() -> void:
     var e: float = 3.8 if lights_on else 0.0
     vis["head_l"].light_energy = e; vis["head_r"].light_energy = e
 
-func shift_up() -> void: auto_gear = false; gear = mini(5, gear + 1)
+func shift_up() -> void: auto_gear = false; gear = mini(6, gear + 1)
 func shift_down() -> void: auto_gear = false; gear = maxi(-1, gear - 1)

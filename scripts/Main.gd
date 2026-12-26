@@ -11,15 +11,23 @@ var active_veh
 var is_bike: bool = false
 var cam: Camera3D
 var hud_lbl: Label
+var rpm_bar: ProgressBar
 var touches: Dictionary = {}
 var btn_rects: Dictionary = {}
 var btn_panels: Dictionary = {}
 var mode_btn: Button
 var cam_btn: Button
 var veh_btn: Button
+var orb_btn: Button
 var pbr
 var sb_normal: StyleBoxFlat
 var sb_pressed: StyleBoxFlat
+var orbit_tid: int = -1
+var orbit_yaw: float = 0.0
+var orbit_pitch: float = 0.24
+var orbit_idle_t: float = 0.0
+var orbit_locked: bool = false
+var shake_t: float = 0.0
 
 func _ready() -> void:
     pbr = PbrClass.new()
@@ -39,7 +47,7 @@ func _setup_sky() -> void:
     sun.light_color = Color(1.0, 0.96, 0.89); sun.light_energy = 1.25
     sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     sun.directional_shadow_max_distance = 110.0; sun.directional_shadow_blend_splits = true
-    sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.4; add_child(sun)
+    sun.shadow_bias = 0.045; sun.shadow_normal_bias = 1.5; add_child(sun)
     var cld_fn := FastNoiseLite.new(); cld_fn.seed = 17; cld_fn.frequency = 0.014; cld_fn.fractal_octaves = 4
     var c_img := cld_fn.get_seamless_image(512, 256); c_img.convert(Image.FORMAT_RGBA8); c_img.adjust_bcs(0.05, 1.65, 0.0)
     var sky_mat := ProceduralSkyMaterial.new()
@@ -49,12 +57,12 @@ func _setup_sky() -> void:
     sky_mat.sky_cover = ImageTexture.create_from_image(c_img); sky_mat.sky_cover_modulate = Color(1.0, 0.98, 0.95, 0.34)
     var sky := Sky.new(); sky.sky_material = sky_mat
     var env := Environment.new(); env.background_mode = Environment.BG_SKY; env.sky = sky
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_sky_contribution = 0.82
-    env.ambient_light_energy = 1.1; env.tonemap_mode = Environment.TONE_MAPPER_ACES
-    env.tonemap_exposure = 0.94; env.tonemap_white = 6.0; env.glow_enabled = true
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_sky_contribution = 0.84
+    env.ambient_light_energy = 1.15; env.tonemap_mode = Environment.TONE_MAPPER_ACES
+    env.tonemap_exposure = 0.96; env.tonemap_white = 6.0; env.glow_enabled = true
     env.glow_intensity = 0.28; env.glow_bloom = 0.08; env.glow_hdr_threshold = 1.15
     env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-    env.fog_light_color = Color(0.68, 0.79, 0.89); env.fog_density = 0.0014; env.fog_sky_affect = 0.28
+    env.fog_light_color = Color(0.68, 0.80, 0.90); env.fog_density = 0.0014; env.fog_sky_affect = 0.28
     var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 func _make_style(bg: Color, border: Color, bw: int = 2, rad: int = 12) -> StyleBoxFlat:
     var s := StyleBoxFlat.new(); s.bg_color = bg; s.border_color = border
@@ -62,7 +70,7 @@ func _make_style(bg: Color, border: Color, bw: int = 2, rad: int = 12) -> StyleB
 
 func _make_tap_btn(parent: Node, txt: String, pos: Vector2, sz: Vector2, cb: Callable) -> Button:
     var b := Button.new(); b.text = txt; b.position = pos; b.size = sz; b.focus_mode = Control.FOCUS_NONE
-    b.add_theme_font_size_override("font_size", 16); b.add_theme_color_override("font_color", Color(0.92, 0.95, 0.98))
+    b.add_theme_font_size_override("font_size", 15); b.add_theme_color_override("font_color", Color(0.92, 0.95, 0.98))
     b.add_theme_stylebox_override("normal", sb_normal); b.add_theme_stylebox_override("hover", sb_normal)
     b.add_theme_stylebox_override("pressed", sb_pressed); b.pressed.connect(cb); parent.add_child(b); return b
 
@@ -78,29 +86,37 @@ func _setup_hud() -> void:
     var cl := CanvasLayer.new(); add_child(cl); var vp: Vector2 = get_viewport().get_visible_rect().size
     sb_normal = _make_style(Color(0.05, 0.07, 0.11, 0.76), Color(0.32, 0.65, 0.90, 0.42), 2, 12)
     sb_pressed = _make_style(Color(0.12, 0.28, 0.44, 0.88), Color(0.45, 0.88, 1.0, 0.85), 2, 12)
-    var top_bar := Panel.new(); top_bar.position = Vector2(22, 14); top_bar.size = Vector2(540, 46)
+    var top_bar := Panel.new(); top_bar.position = Vector2(22, 14); top_bar.size = Vector2(530, 52)
     top_bar.add_theme_stylebox_override("panel", sb_normal); cl.add_child(top_bar)
-    hud_lbl = Label.new(); hud_lbl.position = Vector2(16, 8); hud_lbl.add_theme_font_size_override("font_size", 21)
+    hud_lbl = Label.new(); hud_lbl.position = Vector2(16, 6); hud_lbl.add_theme_font_size_override("font_size", 20)
     hud_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0)); top_bar.add_child(hud_lbl)
+    rpm_bar = ProgressBar.new(); rpm_bar.position = Vector2(16, 36); rpm_bar.size = Vector2(498, 8)
+    rpm_bar.min_value = 850.0; rpm_bar.max_value = 7200.0; rpm_bar.show_percentage = false
+    rpm_bar.add_theme_stylebox_override("background", _make_style(Color(0.1, 0.14, 0.2, 0.8), Color(0, 0, 0, 0), 0, 4))
+    rpm_bar.add_theme_stylebox_override("fill", _make_style(Color(0.22, 0.82, 1.0, 0.95), Color(0, 0, 0, 0), 0, 4))
+    top_bar.add_child(rpm_bar)
 
     cam_btn = _make_tap_btn(cl, "CAM: CHASE", Vector2(vp.x - 156, 16), Vector2(136, 44), func():
         active_veh.cam_mode = (active_veh.cam_mode + 1) % 3
         cam_btn.text = ["CAM: CHASE", "CAM: HOOD", "CAM: COCKPIT"][active_veh.cam_mode]
     )
-    mode_btn = _make_tap_btn(cl, "GEAR: AUTO", Vector2(vp.x - 302, 16), Vector2(138, 44), func():
+    mode_btn = _make_tap_btn(cl, "GEAR: AUTO", Vector2(vp.x - 300, 16), Vector2(136, 44), func():
         active_veh.auto_gear = not active_veh.auto_gear
         mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
     )
-    veh_btn = _make_tap_btn(cl, "VEH: CAR", Vector2(vp.x - 422, 16), Vector2(112, 44), func(): _switch_vehicle())
-    _make_tap_btn(cl, "LIGHTS", Vector2(vp.x - 532, 16), Vector2(102, 44), func(): active_veh.toggle_lights())
-    _make_tap_btn(cl, "RESET", Vector2(vp.x - 634, 16), Vector2(94, 44), func():
+    veh_btn = _make_tap_btn(cl, "VEH: CAR", Vector2(vp.x - 418, 16), Vector2(110, 44), func(): _switch_vehicle())
+    _make_tap_btn(cl, "LIGHTS", Vector2(vp.x - 522, 16), Vector2(96, 44), func(): active_veh.toggle_lights())
+    _make_tap_btn(cl, "RESET", Vector2(vp.x - 620, 16), Vector2(90, 44), func():
         active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
-        active_veh.rotation = Vector3.ZERO; active_veh.position = Vector3(0, 1.2, -40)
+        active_veh.rotation = Vector3.ZERO; active_veh.position = Vector3(0, 1.2, -40); orbit_yaw = 0.0
     )
-    _make_tap_btn(cl, "< IND", Vector2(24, 70), Vector2(86, 40), func():
+    orb_btn = _make_tap_btn(cl, "ORB: AUTO", Vector2(vp.x - 278, 70), Vector2(112, 44), func():
+        orbit_locked = not orbit_locked; orb_btn.text = "ORB: LOCK" if orbit_locked else "ORB: AUTO"
+    )
+    _make_tap_btn(cl, "< IND", Vector2(24, 72), Vector2(86, 40), func():
         active_veh.ind_left = not active_veh.ind_left; if active_veh.ind_left: active_veh.ind_right = false
     )
-    _make_tap_btn(cl, "IND >", Vector2(118, 70), Vector2(86, 40), func():
+    _make_tap_btn(cl, "IND >", Vector2(118, 72), Vector2(86, 40), func():
         active_veh.ind_right = not active_veh.ind_right; if active_veh.ind_right: active_veh.ind_left = false
     )
     _make_tap_btn(cl, "G+", Vector2(vp.x - 156, 70), Vector2(64, 44), func(): active_veh.shift_up())
@@ -119,12 +135,28 @@ func _setup_hud() -> void:
         lb.size = r.size; lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
         lb.add_theme_font_size_override("font_size", 18 if k == "horn" else 24); p.add_child(lb); cl.add_child(p); btn_panels[k] = p
 
+func _is_ui_zone(pos: Vector2) -> bool:
+    if pos.y < 126.0: return true
+    for k in btn_rects.keys():
+        var r: Rect2 = btn_rects[k]
+        if r.grow(10.0).has_point(pos): return true
+    return false
+
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
-        if event.pressed: touches[event.index] = event.position
-        else: touches.erase(event.index)
+        if event.pressed:
+            if _is_ui_zone(event.position): touches[event.index] = event.position
+            elif orbit_tid == -1 and active_veh.cam_mode == 0: orbit_tid = event.index; orbit_idle_t = 0.0
+        else:
+            touches.erase(event.index)
+            if event.index == orbit_tid: orbit_tid = -1; orbit_idle_t = 0.0
     elif event is InputEventScreenDrag:
-        touches[event.index] = event.position
+        if event.index == orbit_tid:
+            orbit_yaw -= event.relative.x * 0.007
+            orbit_pitch = clampf(orbit_pitch + event.relative.y * 0.005, 0.06, 0.85)
+            orbit_idle_t = 0.0
+        elif touches.has(event.index):
+            touches[event.index] = event.position
 
 func _btn_held(key: String) -> bool:
     var r: Rect2 = btn_rects[key]
@@ -149,22 +181,33 @@ func _physics_process(delta: float) -> void:
     var g_txt: String = "R" if active_veh.gear == -1 else ("N" if active_veh.gear == 0 else str(active_veh.gear))
     mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
     hud_lbl.text = "APEXDRIVE 3D  |  %d KM/H  |  G:%s  |  %d RPM" % [int(kmh), g_txt, int(active_veh.rpm)]
+    rpm_bar.value = active_veh.rpm
+
+    shake_t += delta * 24.0
+    var micro_y: float = sin(shake_t) * clampf(kmh / 180.0, 0.0, 1.0) * 0.008
     if active_veh.cam_mode == 2:
         var up_v: Vector3 = bike.body_root.global_transform.basis.y if is_bike else active_veh.global_transform.basis.y
-        var off := Vector3(0.0, 1.18, 0.05) if is_bike else Vector3(0.38, 1.12, -0.06)
+        var off := Vector3(0.0, 1.18 + micro_y, 0.05) if is_bike else Vector3(0.38, 1.12 + micro_y, -0.06)
         var aim := Vector3(0.0, 1.02, 16.0) if is_bike else Vector3(0.30, 0.99, 14.0)
         cam.global_position = active_veh.to_global(off); cam.look_at(active_veh.to_global(aim), up_v); cam.fov = 80.0
     elif active_veh.cam_mode == 1:
-        cam.global_position = active_veh.to_global(Vector3(0.0, 1.14, 0.92))
+        cam.global_position = active_veh.to_global(Vector3(0.0, 1.14 + micro_y, 0.92))
         cam.look_at(active_veh.to_global(Vector3(0.0, 1.01, 22.0)), Vector3.UP)
         cam.fov = lerpf(74.0, 84.0, clampf(kmh / 140.0, 0.0, 1.0))
     else:
-        var d_back: float = 4.4 if is_bike else 6.8; var d_up: float = 1.9 if is_bike else 2.55
+        if orbit_tid == -1 and kmh > 6.0 and not orbit_locked:
+            orbit_idle_t += delta
+            if orbit_idle_t > 2.2:
+                orbit_yaw = lerpf(orbit_yaw, 0.0, clampf(delta * 2.5, 0.0, 1.0))
+                orbit_pitch = lerpf(orbit_pitch, 0.24, clampf(delta * 2.5, 0.0, 1.0))
+        var dist: float = 4.6 if is_bike else 7.2
         var pivot: Vector3 = active_veh.global_position + Vector3(0, 1.35, 0)
-        var desired: Vector3 = active_veh.global_position - active_veh.global_transform.basis.z * d_back + Vector3(0, d_up, 0)
+        var local_off := Vector3(sin(orbit_yaw) * cos(orbit_pitch), sin(orbit_pitch), -cos(orbit_yaw) * cos(orbit_pitch)) * dist
+        var desired: Vector3 = pivot + (active_veh.global_transform.basis * local_off)
+        desired.y = maxf(desired.y, active_veh.global_position.y + 0.55)
         var excl: Array[RID] = [active_veh.get_rid()]
         var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, desired, 0xFFFFFFFF, excl))
         if not hit.is_empty(): desired = hit["position"] + (pivot - desired).normalized() * 0.45
-        cam.global_position = cam.global_position.lerp(desired, clampf(delta * 9.0, 0.0, 1.0))
+        cam.global_position = cam.global_position.lerp(desired, clampf(delta * 10.0, 0.0, 1.0))
         cam.look_at(active_veh.global_position + Vector3(0, 1.05, 0), Vector3.UP)
         cam.fov = lerpf(68.0, 80.0, clampf(kmh / 140.0, 0.0, 1.0))
