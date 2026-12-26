@@ -25,7 +25,7 @@ func _ready() -> void:
 	cs.shape = bs; cs.position = Vector3(0, 0.58, 0); add_child(cs)
 	bv = BikeVisualsClass.new(pbr_ref); _build_wheels()
 	car_audio = BikeAudioClass.new(); add_child(car_audio); _lcone = LightConeClass.new(); add_child(_lcone)
-    apply_spec(spec_id)
+	apply_spec(spec_id)
 
 func apply_spec(id: String) -> void:
 	spec_id = id; spec = SpecClass.get_bike(id); mass = float(spec["mass"]); max_rpm = float(spec["max_rpm"]); vehicle_class = spec["name"]
@@ -128,7 +128,7 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	return speed_kmh
 
 func toggle_lights() -> void:
-    if _lcone: _lcone.update_mode((light_mode + 1) % 3)
+	if _lcone: _lcone.update_mode((light_mode + 1) % 3)
 	light_mode = (light_mode + 1) % 3; lights_on = light_mode > 0
 	vis["head_l"].light_energy = 0.0 if light_mode == 0 else (2.4 if light_mode == 1 else 4.6); vis["head_l"].spot_range = 38.0 if light_mode == 1 else 60.0
 func toggle_engine() -> void:

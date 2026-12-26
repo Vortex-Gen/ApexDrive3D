@@ -83,6 +83,7 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
     speed_kmh = linear_velocity.length() * 3.6; var fwd_vel: float = linear_velocity.dot(global_transform.basis.z)
     steering = move_toward(steering, steer_in * lerpf(0.50, 0.15, clampf(speed_kmh / 145.0, 0.0, 1.0)), delta * (3.2 if absf(steer_in) > 0.05 else 5.8))
     vis["steer_wheel"].rotation.z = -steering * 2.4; vis["driver_head"].visible = (cam_mode != 2)
+    if vis.get("ext_glb") != null: vis["ext_glb"].visible = (cam_mode != 2)
     vis["torso"].rotation.z = lerpf(vis["torso"].rotation.z, clampf(steering * clampf(speed_kmh / 60.0, 0.0, 1.0) * 0.14, -0.14, 0.14), clampf(delta * 6.0, 0.0, 1.0))
     var min_skid: float = 1.0
     for i in wheels.size():

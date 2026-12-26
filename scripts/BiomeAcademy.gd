@@ -29,7 +29,8 @@ static func build(parent: Node3D, pbr, bm, props_helper) -> void:
     # Academy West Compound (x = -125..-22, z = -125..-22 and 22..145)
     props_helper.add_road(parent, Vector3(-74, 0, -76), Vector3(96, 0.12, 100), [])
     props_helper.add_road(parent, Vector3(-74, 0, 84), Vector3(96, 0.12, 114), [])
-    props_helper.add_solid_box(parent, Vector3(10, 4.2, 8), Vector3(-24, 2.1, -36), bm.booth_mat) # Gatehouse
+    props_helper.add_solid_box(parent, Vector3(10, 4.2, 8), Vector3(-24, 2.1, -36), pbr.facade_glass)
+    props_helper.add_box(parent, Vector3(10.8, 0.45, 8.8), Vector3(-24, 4.35, -36), pbr.concrete)
     var lbl := Label3D.new(); lbl.text = "APEXDRIVE ACADEMY"; lbl.font_size = 44; lbl.pixel_size = 0.015
     lbl.position = Vector3(-18.8, 3.6, -36); lbl.rotation_degrees = Vector3(0, 90, 0); lbl.modulate = Color(1.0, 0.85, 0.2); parent.add_child(lbl)
 
@@ -55,7 +56,7 @@ static func build(parent: Node3D, pbr, bm, props_helper) -> void:
         props_helper.add_box(parent, Vector3(0.25, 0.02, 9.5), Vector3(sx - 2.4, 0.13, sz), pbr.line_white)
         props_helper.add_box(parent, Vector3(0.25, 0.02, 9.5), Vector3(sx + 2.4, 0.13, sz), pbr.line_white)
     # Speed Bumps (tests real suspension bounce & bump audio!)
-    props_helper.add_solid_box(parent, Vector3(10.0, 0.14, 0.9), Vector3(-5.5, 0.14, -26.0), pbr.line_yellow)
+    props_helper.add_solid_box(parent, Vector3(9.0, 0.06, 0.42), Vector3(-5.5, 0.13, -26.0), bm.cone_mat)
 
 static func _bridge_y(z: float) -> float:
     if z < 165.0: return 0.12 + 4.8 * (0.5 - 0.5 * cos(PI * clampf((z - 120.0) / 45.0, 0.0, 1.0)))

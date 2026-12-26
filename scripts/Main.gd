@@ -66,7 +66,7 @@ func _ready() -> void:
 func _setup_sky() -> void:
 	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-42, 36, 0); sun.light_color = Color(1.0, 0.96, 0.88); sun.light_energy = 1.28
 	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 85.0; sun.directional_shadow_blend_splits = true; sun.shadow_bias = 0.018; sun.shadow_normal_bias = 0.45; add_child(sun)
+	sun.directional_shadow_max_distance = 85.0; sun.directional_shadow_blend_splits = true; sun.shadow_bias = 0.10; sun.shadow_normal_bias = 2.4; add_child(sun)
 	var sky_mat := ShaderMaterial.new(); sky_mat.shader = preload("res://shaders/sky_clouds.gdshader")
 	var sky := Sky.new(); sky.sky_material = sky_mat; var env := Environment.new(); env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_sky_contribution = 0.84; env.ambient_light_energy = 1.12
@@ -162,8 +162,8 @@ func _build_menu_and_modals(cl: CanvasLayer, vp: Vector2) -> void:
 	_make_tap_btn(menu_panel, "QA FPS", Vector2(168, 300), Vector2(144, 40), func(): prof_hud.visible = not prof_hud.visible)
 	_make_tap_btn(menu_panel, "RESET CAR", Vector2(14, 348), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO; active_veh.rotation = Vector3.ZERO; active_veh.position = Vector3(-4.8, 1.2, -48); active_veh.reset_physics_interpolation())
 	_make_tap_btn(menu_panel, "TP: CITY", Vector2(14, 396), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.position = Vector3(-4.8, 1.2, -520); active_veh.reset_physics_interpolation(); menu_panel.visible = false)
-    _make_tap_btn(menu_panel, "TP: GHATS", Vector2(168, 396), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.position = Vector3(500, 1.2, 265); active_veh.reset_physics_interpolation(); menu_panel.visible = false)
-    _make_tap_btn(menu_panel, "CLOSE", Vector2(168, 348), Vector2(144, 40), func(): menu_panel.visible = false)
+	_make_tap_btn(menu_panel, "TP: GHATS", Vector2(168, 396), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.position = Vector3(500, 1.2, 265); active_veh.reset_physics_interpolation(); menu_panel.visible = false)
+	_make_tap_btn(menu_panel, "CLOSE", Vector2(168, 348), Vector2(144, 40), func(): menu_panel.visible = false)
 	store_ui = StoreClass.new(); add_child(store_ui); store_ui.setup(loc)
 	store_ui.vehicle_picked.connect(func(ib, id): _equip_vehicle(ib, id))
 	store_ui.tuning_changed.connect(func(id, t):

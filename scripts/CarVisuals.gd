@@ -57,7 +57,8 @@ func _cap(p: Node3D, r: float, h: float, pos: Vector3, mat: Material, rot: Vecto
 func build_sedan(car: Node3D, model_key: String = "sedan") -> Dictionary:
     var root := Node3D.new(); root.name = "BodyRoot"; car.add_child(root)
     var glb_ext := AssetLoaderClass.instantiate_model("cars", model_key, 180.0, false)
-    if glb_ext != null: root.add_child(glb_ext)
+    if glb_ext != null:
+        glb_ext.scale = Vector3(1.18, 1.18, 1.18); root.add_child(glb_ext)
     else:
         _part(root, MeshBuilderClass.build_hood_mesh(), Vector3.ZERO, pbr.car_paint)
         _part(root, MeshBuilderClass.build_roof_trunk_mesh(), Vector3.ZERO, pbr.car_paint)
@@ -81,19 +82,19 @@ func build_sedan(car: Node3D, model_key: String = "sedan") -> Dictionary:
         _box(root, Vector3(1.48, 0.02, 0.94), Vector3(0, 1.07, 0.68), pbr.windshield_mat, Vector3(36, 0, 0), true)
         _box(root, Vector3(1.46, 0.02, 0.94), Vector3(0, 1.06, -1.30), pbr.windshield_mat, Vector3(-30, 0, 0), true)
         for sx in [0.76, -0.76]:
-            _cap(root, 0.035, 0.96, Vector3(sx, 1.07, 0.68), trim_mat, Vector3(54, 0, 0))
+            _cap(root, 0.028, 0.88, Vector3(sx, 1.07, 0.68), trim_mat, Vector3(-54, 0, 0))
             _box(root, Vector3(0.07, 0.54, 0.10), Vector3(sx, 1.05, -0.30), trim_mat)
-            _cap(root, 0.04, 0.96, Vector3(sx, 1.06, -1.30), trim_mat, Vector3(-60, 0, 0))
+            _cap(root, 0.032, 0.88, Vector3(sx, 1.06, -1.30), trim_mat, Vector3(60, 0, 0))
             _box(root, Vector3(0.02, 0.38, 1.34), Vector3(sx * 0.99, 1.05, -0.30), pbr.windshield_mat, Vector3.ZERO, true)
-            _cap(root, 0.06, 0.22, Vector3(sx * 1.24, 0.82, 0.56), pbr.car_paint, Vector3(0, 0, 90))
-            _part(root, QuadMesh.new(), Vector3(sx * 1.24, 0.82, 0.49), mirror_glass_mat, Vector3(0, 180, 0), true).scale = Vector3(0.18, 0.07, 1.0)
-            _box(root, Vector3(0.03, 0.03, 0.18), Vector3(sx * 1.24, 0.58, 0.06), pbr.brushed_alum)
-            _box(root, Vector3(0.03, 0.03, 0.18), Vector3(sx * 1.24, 0.58, -0.72), pbr.brushed_alum)
+            _cap(root, 0.045, 0.14, Vector3(sx * 1.08, 0.84, 0.56), pbr.car_paint, Vector3(0, 0, 90))
+            _part(root, QuadMesh.new(), Vector3(sx * 1.08, 0.84, 0.50), mirror_glass_mat, Vector3(0, 180, 0), true).scale = Vector3(0.18, 0.07, 1.0)
+            _box(root, Vector3(0.02, 0.02, 0.14), Vector3(sx * 1.12, 0.60, 0.06), pbr.brushed_alum)
+            _box(root, Vector3(0.02, 0.02, 0.14), Vector3(sx * 1.12, 0.60, -0.72), pbr.brushed_alum)
     return _build_cockpit_and_ik(car, root)
 func _build_cockpit_and_ik(car: Node3D, root: Node3D) -> Dictionary:
-    var wp_l := Node3D.new(); wp_l.position = Vector3(0.48, 0.83, 1.03); root.add_child(wp_l)
+    var wp_l := Node3D.new(); wp_l.position = Vector3(0.46, 0.86, 0.94); wp_l.rotation_degrees = Vector3(-54, 0, 0); root.add_child(wp_l)
     _box(wp_l, Vector3(0.56, 0.022, 0.025), Vector3(-0.26, 0, 0), trim_mat, Vector3.ZERO, true)
-    var wp_r := Node3D.new(); wp_r.position = Vector3(-0.04, 0.83, 1.03); root.add_child(wp_r)
+    var wp_r := Node3D.new(); wp_r.position = Vector3(-0.04, 0.86, 0.94); wp_r.rotation_degrees = Vector3(-54, 0, 0); root.add_child(wp_r)
     _box(wp_r, Vector3(0.56, 0.022, 0.025), Vector3(-0.26, 0, 0), trim_mat, Vector3.ZERO, true)
     for sx in [0.64, -0.64]:
         _box(root, Vector3(0.36, 0.08, 0.08), Vector3(sx, 0.49, 2.24), trim_mat)
@@ -167,7 +168,7 @@ func _build_cockpit_and_ik(car: Node3D, root: Node3D) -> Dictionary:
     var ua_r := _part(root, ua_mesh, Vector3.ZERO, jacket, Vector3.ZERO, true)
     var fa_r := _part(root, fa_mesh, Vector3.ZERO, jacket, Vector3.ZERO, true)
     var r_hand_vis := _cap(root, 0.032, 0.09, Vector3.ZERO, skin, Vector3.ZERO, true)
-    return _finalize_ao_and_fx(car, root, {"body_root": root, "steer_wheel": sw, "cluster_vp": cvp, "cluster_ui": cui, "gear_piv": gear_piv, "gear_knob": gear_knob, "hb_piv": hb_piv, "ped_b": ped_b, "ped_g": ped_g, "driver_head": head, "torso": torso, "sh_l": sh_l, "sh_r": sh_r, "hand_l": hand_l, "hand_r": hand_r, "ua_l": ua_l, "fa_l": fa_l, "ua_r": ua_r, "fa_r": fa_r, "r_hand_vis": r_hand_vis, "wp_l": wp_l, "wp_r": wp_r, "mirror_vp": mvp, "mirror_cam": mcam, "mir_mat": mir_mat, "head_l": hl, "head_r": hr, "brake_mat": brake_mat, "rev_mat": rev_mat, "ind_l_mat": ind_l_mat, "ind_r_mat": ind_r_mat})
+    var res: Dictionary = _finalize_ao_and_fx(car, root, {"body_root": root, "ext_glb": glb_ext, "steer_wheel": sw, "cluster_vp": cvp, "cluster_ui": cui, "gear_piv": gear_piv, "gear_knob": gear_knob, "hb_piv": hb_piv, "ped_b": ped_b, "ped_g": ped_g, "driver_head": head, "torso": torso, "sh_l": sh_l, "sh_r": sh_r, "hand_l": hand_l, "hand_r": hand_r, "ua_l": ua_l, "fa_l": fa_l, "ua_r": ua_r, "fa_r": fa_r, "r_hand_vis": r_hand_vis, "wp_l": wp_l, "wp_r": wp_r, "mirror_vp": mvp, "mirror_cam": mcam, "mir_mat": mir_mat, "head_l": hl, "head_r": hr, "brake_mat": brake_mat, "rev_mat": rev_mat, "ind_l_mat": ind_l_mat, "ind_r_mat": ind_r_mat})
 func _finalize_ao_and_fx(car: Node3D, root: Node3D, d: Dictionary) -> Dictionary:
     var sh_img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
     for y in 64:
@@ -176,7 +177,7 @@ func _finalize_ao_and_fx(car: Node3D, root: Node3D, d: Dictionary) -> Dictionary
     var c_ao := _part(root, PlaneMesh.new(), Vector3(0, 0.04, 0), sh_m, Vector3.ZERO, true); c_ao.scale = Vector3(1.22, 1.0, 2.50)
     var w_aos: Array = []
     for i in 4: var wa := _part(car, PlaneMesh.new(), Vector3.ZERO, sh_m, Vector3.ZERO, true); wa.scale = Vector3(0.32, 1.0, 0.46); wa.top_level = true; w_aos.append(wa)
-    d["w_aos"] = w_aos; d["ex_pt"] = _make_smoke_pts(Vector3(0.55, 0.21, -2.38), Color(0.84, 0.87, 0.92, 0.24), 0.14); root.add_child(d["ex_pt"])
+    d["w_aos"] = w_aos; d["ex_pt"] = _make_smoke_pts(Vector3(0.55, 0.21, -2.38), Color(0.84, 0.87, 0.92, 0.09), 0.05); root.add_child(d["ex_pt"])
     d["sk_l"] = _make_smoke_pts(Vector3(0.90, 0.08, -1.36), Color(0.88, 0.89, 0.90, 0.36), 0.28); car.add_child(d["sk_l"])
     d["sk_r"] = _make_smoke_pts(Vector3(-0.90, 0.08, -1.36), Color(0.88, 0.89, 0.90, 0.36), 0.28); car.add_child(d["sk_r"])
     return d

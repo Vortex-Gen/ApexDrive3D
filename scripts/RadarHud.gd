@@ -34,7 +34,7 @@ func _draw() -> void:
         draw_line(wc - sp, wc + sp, Color(0.65, 0.72, 0.82, 0.8), 6.0)
         draw_circle(wc, 16.0, Color(0.10, 0.14, 0.20, 0.92))
 
-func _to_radar(wp: Vector3, rc: Vector2, rad: float, sc: float) -> Vector2:
+func _to_radar(wp: Vector3, rc: Vector2, _rad: float, sc: float) -> Vector2:
     var d := Vector2(wp.x - veh_pos.x, wp.z - veh_pos.z) * sc
     var c := cos(-veh_yaw); var s := sin(-veh_yaw)
     return rc + Vector2(d.x * c - d.y * s, -(d.x * s + d.y * c))

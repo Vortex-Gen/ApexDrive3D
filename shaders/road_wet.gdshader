@@ -24,7 +24,7 @@ void fragment() {
     vec3 col = texture(albedo_tex, uv_micro).rgb * (0.85 + 0.30 * wear);
     vec3 nrm = texture(normal_tex, uv_micro).rgb;
     NORMAL_MAP = mix(nrm, vec3(0.5 + rip, 0.5 + rip, 1.0), p_mask * 0.9);
-    NORMAL_MAP_DEPTH = 0.85;
+    NORMAL_MAP_DEPTH = 0.16;
     float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
     float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
     ALBEDO = col * mix(1.0, 0.48, p_mask);
