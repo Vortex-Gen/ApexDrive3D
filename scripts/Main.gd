@@ -3,8 +3,12 @@ extends Node3D
 const PbrClass = preload("res://scripts/PbrMaterials.gd")
 const WorldClass = preload("res://scripts/WorldBuilder.gd")
 const CarClass = preload("res://scripts/CarController.gd")
+const BikeClass = preload("res://scripts/BikeController.gd")
 
 var car
+var bike
+var active_veh
+var is_bike := false
 var cam: Camera3D
 var hud_lbl: Label
 var touches := {}
@@ -12,9 +16,7 @@ var btn_rects := {}
 var btn_panels := {}
 var mode_btn: Button
 var cam_btn: Button
-var lights_btn: Button
-var ind_l_btn: Button
-var ind_r_btn: Button
+var veh_btn: Button
 var pbr
 var sb_normal: StyleBoxFlat
 var sb_pressed: StyleBoxFlat
@@ -29,6 +31,13 @@ func _ready() -> void:
     car.pbr_ref = pbr
     car.position = Vector3(0, 1.1, -40)
     add_child(car)
+    bike = BikeClass.new()
+    bike.pbr_ref = pbr
+    bike.position = Vector3(5, 1.1, -40)
+    bike.freeze = true
+    bike.visible = false
+    add_child(bike)
+    active_veh = car
     cam = Camera3D.new()
     cam.position = Vector3(0, 4.0, -48.0)
     cam.near = 0.08
@@ -50,7 +59,6 @@ func _setup_sky() -> void:
     sun.shadow_bias = 0.04
     sun.shadow_normal_bias = 1.4
     add_child(sun)
-
     var cld_fn := FastNoiseLite.new()
     cld_fn.seed = 17
     cld_fn.frequency = 0.014
@@ -58,7 +66,6 @@ func _setup_sky() -> void:
     var c_img := cld_fn.get_seamless_image(512, 256)
     c_img.convert(Image.FORMAT_RGBA8)
     c_img.adjust_bcs(0.05, 1.65, 0.0)
-
     var sky_mat := ProceduralSkyMaterial.new()
     sky_mat.sky_top_color = Color(0.16, 0.42, 0.78)
     sky_mat.sky_horizon_color = Color(0.68, 0.80, 0.90)
@@ -69,7 +76,6 @@ func _setup_sky() -> void:
     sky_mat.sun_curve = 0.08
     sky_mat.sky_cover = ImageTexture.create_from_image(c_img)
     sky_mat.sky_cover_modulate = Color(1.0, 0.98, 0.95, 0.34)
-
     var sky := Sky.new()
     sky.sky_material = sky_mat
     var env := Environment.new()
@@ -95,96 +101,80 @@ func _setup_sky() -> void:
     add_child(we)
 func _make_style(bg: Color, border: Color, bw: int = 2, rad: int = 12) -> StyleBoxFlat:
     var s := StyleBoxFlat.new()
-    s.bg_color = bg
-    s.border_color = border
-    s.set_border_width_all(bw)
-    s.set_corner_radius_all(rad)
+    s.bg_color = bg; s.border_color = border
+    s.set_border_width_all(bw); s.set_corner_radius_all(rad)
     return s
 
 func _make_tap_btn(parent: Node, txt: String, pos: Vector2, sz: Vector2, cb: Callable) -> Button:
     var b := Button.new()
-    b.text = txt
-    b.position = pos
-    b.size = sz
-    b.focus_mode = Control.FOCUS_NONE
+    b.text = txt; b.position = pos; b.size = sz; b.focus_mode = Control.FOCUS_NONE
     b.add_theme_font_size_override("font_size", 16)
     b.add_theme_color_override("font_color", Color(0.92, 0.95, 0.98))
     b.add_theme_stylebox_override("normal", sb_normal)
     b.add_theme_stylebox_override("hover", sb_normal)
     b.add_theme_stylebox_override("pressed", sb_pressed)
-    b.pressed.connect(cb)
-    parent.add_child(b)
+    b.pressed.connect(cb); parent.add_child(b)
     return b
 
+func _switch_vehicle() -> void:
+    var old_p: Vector3 = active_veh.global_position + Vector3(0, 0.6, 0)
+    var old_r := Vector3(0, active_veh.rotation.y, 0)
+    active_veh.freeze = true; active_veh.visible = false
+    active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
+    is_bike = not is_bike
+    active_veh = bike if is_bike else car
+    active_veh.position = old_p; active_veh.rotation = old_r
+    active_veh.freeze = false; active_veh.visible = true
+    veh_btn.text = "VEH: BIKE" if is_bike else "VEH: CAR"
+
 func _setup_hud() -> void:
-    var cl := CanvasLayer.new()
-    add_child(cl)
+    var cl := CanvasLayer.new(); add_child(cl)
     var vp := get_viewport().get_visible_rect().size
     sb_normal = _make_style(Color(0.05, 0.07, 0.11, 0.76), Color(0.32, 0.65, 0.90, 0.42), 2, 12)
     sb_pressed = _make_style(Color(0.12, 0.28, 0.44, 0.88), Color(0.45, 0.88, 1.0, 0.85), 2, 12)
+    var top_bar := Panel.new(); top_bar.position = Vector2(22, 14); top_bar.size = Vector2(540, 46)
+    top_bar.add_theme_stylebox_override("panel", sb_normal); cl.add_child(top_bar)
+    hud_lbl = Label.new(); hud_lbl.position = Vector2(16, 8)
+    hud_lbl.add_theme_font_size_override("font_size", 21)
+    hud_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0)); top_bar.add_child(hud_lbl)
 
-    var top_bar := Panel.new()
-    top_bar.position = Vector2(22, 14)
-    top_bar.size = Vector2(580, 46)
-    top_bar.add_theme_stylebox_override("panel", sb_normal)
-    cl.add_child(top_bar)
-
-    hud_lbl = Label.new()
-    hud_lbl.position = Vector2(16, 8)
-    hud_lbl.add_theme_font_size_override("font_size", 22)
-    hud_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
-    top_bar.add_child(hud_lbl)
-
-    cam_btn = _make_tap_btn(cl, "CAM: CHASE", Vector2(vp.x - 160, 16), Vector2(140, 44), func():
-        car.cam_mode = (car.cam_mode + 1) % 3
-        cam_btn.text = ["CAM: CHASE", "CAM: HOOD", "CAM: COCKPIT"][car.cam_mode]
+    cam_btn = _make_tap_btn(cl, "CAM: CHASE", Vector2(vp.x - 156, 16), Vector2(136, 44), func():
+        active_veh.cam_mode = (active_veh.cam_mode + 1) % 3
+        cam_btn.text = ["CAM: CHASE", "CAM: HOOD", "CAM: COCKPIT"][active_veh.cam_mode]
     )
-    mode_btn = _make_tap_btn(cl, "GEAR: AUTO", Vector2(vp.x - 310, 16), Vector2(140, 44), func():
-        car.auto_gear = not car.auto_gear
-        mode_btn.text = "GEAR: AUTO" if car.auto_gear else "GEAR: MANUAL"
+    mode_btn = _make_tap_btn(cl, "GEAR: AUTO", Vector2(vp.x - 302, 16), Vector2(138, 44), func():
+        active_veh.auto_gear = not active_veh.auto_gear
+        mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
     )
-    lights_btn = _make_tap_btn(cl, "LIGHTS", Vector2(vp.x - 434, 16), Vector2(114, 44), func(): car.toggle_lights())
-    _make_tap_btn(cl, "RESET", Vector2(vp.x - 544, 16), Vector2(100, 44), func():
-        car.linear_velocity = Vector3.ZERO
-        car.angular_velocity = Vector3.ZERO
-        car.rotation = Vector3.ZERO
-        car.position = Vector3(0, 1.2, -40)
+    veh_btn = _make_tap_btn(cl, "VEH: CAR", Vector2(vp.x - 422, 16), Vector2(112, 44), func(): _switch_vehicle())
+    _make_tap_btn(cl, "LIGHTS", Vector2(vp.x - 532, 16), Vector2(102, 44), func(): active_veh.toggle_lights())
+    _make_tap_btn(cl, "RESET", Vector2(vp.x - 634, 16), Vector2(94, 44), func():
+        active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
+        active_veh.rotation = Vector3.ZERO; active_veh.position = Vector3(0, 1.2, -40)
     )
-    ind_l_btn = _make_tap_btn(cl, "< IND", Vector2(24, 70), Vector2(88, 40), func():
-        car.ind_left = not car.ind_left
-        if car.ind_left: car.ind_right = false
+    _make_tap_btn(cl, "< IND", Vector2(24, 70), Vector2(88, 40), func():
+        active_veh.ind_left = not active_veh.ind_left
+        if active_veh.ind_left: active_veh.ind_right = false
     )
-    ind_r_btn = _make_tap_btn(cl, "IND >", Vector2(122, 70), Vector2(88, 40), func():
-        car.ind_right = not car.ind_right
-        if car.ind_right: car.ind_left = false
+    _make_tap_btn(cl, "IND >", Vector2(122, 70), Vector2(88, 40), func():
+        active_veh.ind_right = not active_veh.ind_right
+        if active_veh.ind_right: active_veh.ind_left = false
     )
-    _make_tap_btn(cl, "G+", Vector2(vp.x - 160, 70), Vector2(65, 44), func(): car.shift_up())
-    _make_tap_btn(cl, "G-", Vector2(vp.x - 85, 70), Vector2(65, 44), func(): car.shift_down())
+    _make_tap_btn(cl, "G+", Vector2(vp.x - 156, 70), Vector2(64, 44), func(): active_veh.shift_up())
+    _make_tap_btn(cl, "G-", Vector2(vp.x - 84, 70), Vector2(64, 44), func(): active_veh.shift_down())
 
     btn_rects = {
-        "left": Rect2(36, vp.y - 154, 118, 118),
-        "right": Rect2(170, vp.y - 154, 118, 118),
-        "hb": Rect2(vp.x - 442, vp.y - 138, 100, 100),
-        "brake": Rect2(vp.x - 324, vp.y - 154, 124, 118),
+        "left": Rect2(36, vp.y - 154, 118, 118), "right": Rect2(170, vp.y - 154, 118, 118),
+        "hb": Rect2(vp.x - 442, vp.y - 138, 100, 100), "brake": Rect2(vp.x - 324, vp.y - 154, 124, 118),
         "gas": Rect2(vp.x - 180, vp.y - 188, 140, 152),
     }
-    var labels := {"left": "<", "right": ">", "hb": "HB", "brake": "BRK", "gas": "GAS"}
     for k in btn_rects:
         var r: Rect2 = btn_rects[k]
-        var p := Panel.new()
-        p.position = r.position
-        p.size = r.size
-        p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        var p := Panel.new(); p.position = r.position; p.size = r.size; p.mouse_filter = Control.MOUSE_FILTER_IGNORE
         p.add_theme_stylebox_override("panel", sb_normal)
-        var lb := Label.new()
-        lb.text = labels[k]
-        lb.size = r.size
-        lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        lb.add_theme_font_size_override("font_size", 24)
-        p.add_child(lb)
-        cl.add_child(p)
-        btn_panels[k] = p
+        var lb := Label.new(); lb.text = {"left": "<", "right": ">", "hb": "HB", "brake": "BRK", "gas": "GAS"}[k]
+        lb.size = r.size; lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        lb.add_theme_font_size_override("font_size", 24); p.add_child(lb); cl.add_child(p); btn_panels[k] = p
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
@@ -208,28 +198,28 @@ func _physics_process(delta: float) -> void:
     for k in btn_panels:
         var act := (k == "left" and l_h) or (k == "right" and r_h) or (k == "gas" and g_h) or (k == "brake" and b_h) or (k == "hb" and hb_h)
         btn_panels[k].add_theme_stylebox_override("panel", sb_pressed if act else sb_normal)
-
     var steer := (1.0 if l_h else 0.0) - (1.0 if r_h else 0.0)
-    var kmh: float = car.drive_step(delta, steer, 1.0 if g_h else 0.0, 1.0 if b_h else 0.0, hb_h)
-    var g_txt := "R" if car.gear == -1 else ("N" if car.gear == 0 else str(car.gear))
-    mode_btn.text = "GEAR: AUTO" if car.auto_gear else "GEAR: MANUAL"
-    hud_lbl.text = "APEXDRIVE 3D   |   %d KM/H   |   G:%s   |   %d RPM" % [int(kmh), g_txt, int(car.rpm)]
-
-    if car.cam_mode == 2:
-        cam.global_position = car.to_global(Vector3(0.34, 1.00, 0.02))
-        cam.look_at(car.to_global(Vector3(0.34, 0.94, 14.0)), car.global_transform.basis.y)
-        cam.fov = 74.0
-    elif car.cam_mode == 1:
-        cam.global_position = car.to_global(Vector3(0.0, 1.14, 0.72))
-        cam.look_at(car.to_global(Vector3(0.0, 0.98, 22.0)), Vector3.UP)
+    var kmh: float = active_veh.drive_step(delta, steer, 1.0 if g_h else 0.0, 1.0 if b_h else 0.0, hb_h)
+    var g_txt := "R" if active_veh.gear == -1 else ("N" if active_veh.gear == 0 else str(active_veh.gear))
+    mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
+    hud_lbl.text = "APEXDRIVE 3D  |  %d KM/H  |  G:%s  |  %d RPM" % [int(kmh), g_txt, int(active_veh.rpm)]
+    if active_veh.cam_mode == 2:
+        var up_v: Vector3 = bike.body_root.global_transform.basis.y if is_bike else active_veh.global_transform.basis.y
+        var off := Vector3(0.0, 1.18, 0.05) if is_bike else Vector3(0.34, 1.00, 0.02)
+        var aim := Vector3(0.0, 1.02, 16.0) if is_bike else Vector3(0.34, 0.94, 14.0)
+        cam.global_position = active_veh.to_global(off); cam.look_at(active_veh.to_global(aim), up_v); cam.fov = 76.0
+    elif active_veh.cam_mode == 1:
+        cam.global_position = active_veh.to_global(Vector3(0.0, 1.14, 0.72))
+        cam.look_at(active_veh.to_global(Vector3(0.0, 0.98, 22.0)), Vector3.UP)
         cam.fov = lerpf(72.0, 82.0, clampf(kmh / 140.0, 0.0, 1.0))
     else:
-        var pivot: Vector3 = car.global_position + Vector3(0, 1.35, 0)
-        var desired: Vector3 = car.global_position - car.global_transform.basis.z * 6.8 + Vector3(0, 2.55, 0)
-        var rq := PhysicsRayQueryParameters3D.create(pivot, desired, 0xFFFFFFFF, [car.get_rid()])
-        var hit := get_world_3d().direct_space_state.intersect_ray(rq)
-        if not hit.is_empty():
-            desired = hit["position"] + (pivot - desired).normalized() * 0.45
+        var d_back := 4.4 if is_bike else 6.8
+        var d_up := 1.9 if is_bike else 2.55
+        var pivot: Vector3 = active_veh.global_position + Vector3(0, 1.35, 0)
+        var desired: Vector3 = active_veh.global_position - active_veh.global_transform.basis.z * d_back + Vector3(0, d_up, 0)
+        var excl: Array[RID] = [active_veh.get_rid()]
+        var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, desired, 0xFFFFFFFF, excl))
+        if not hit.is_empty(): desired = hit["position"] + (pivot - desired).normalized() * 0.45
         cam.global_position = cam.global_position.lerp(desired, clampf(delta * 9.0, 0.0, 1.0))
-        cam.look_at(car.global_position + Vector3(0, 1.05, 0), Vector3.UP)
+        cam.look_at(active_veh.global_position + Vector3(0, 1.05, 0), Vector3.UP)
         cam.fov = lerpf(68.0, 80.0, clampf(kmh / 140.0, 0.0, 1.0))
