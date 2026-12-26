@@ -1,0 +1,7 @@
+.godot/
+*.import
+builds/
+*.apk
+*.aab
+*.exe
+*.zip
