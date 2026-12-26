@@ -38,11 +38,12 @@ func _build_lessons_modal() -> void:
     lessons_panel.add_theme_stylebox_override("panel", _panel_style()); lessons_panel.visible = false; add_child(lessons_panel)
     var tl := Label.new(); tl.text = "APEXDRIVE ACADEMY"; tl.position = Vector2(20, 18); tl.size = Vector2(640, 36)
     tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tl.add_theme_font_size_override("font_size", 24); lessons_panel.add_child(tl)
-    var y: float = 70.0
+    var sc := ScrollContainer.new(); sc.position = Vector2(30, 68); sc.size = Vector2(620, 330); lessons_panel.add_child(sc)
+    var vb := VBoxContainer.new(); vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(vb)
     for i in AcademyClass.LESSONS.size():
         var l: Dictionary = AcademyClass.LESSONS[i]; var b := Button.new(); b.name = "L_" + l["id"]; b.text = loc.tr_key(l["key"])
-        b.position = Vector2(40, y); b.size = Vector2(600, 48); b.add_theme_font_size_override("font_size", 18); b.add_theme_stylebox_override("normal", _btn_style())
-        b.pressed.connect(func(): lessons_panel.visible = false; lesson_picked.emit(i)); lessons_panel.add_child(b); y += 56.0
+        b.custom_minimum_size = Vector2(590, 46); b.add_theme_font_size_override("font_size", 18); b.add_theme_stylebox_override("normal", _btn_style())
+        b.pressed.connect(func(): lessons_panel.visible = false; lesson_picked.emit(i)); vb.add_child(b)
     var fr := Button.new(); fr.text = "FREE ROAM / CLOSE"; fr.position = Vector2(190, 412); fr.size = Vector2(300, 48)
     fr.add_theme_font_size_override("font_size", 18); fr.add_theme_stylebox_override("normal", _btn_style())
     fr.pressed.connect(func(): lessons_panel.visible = false; free_roam_picked.emit()); lessons_panel.add_child(fr)

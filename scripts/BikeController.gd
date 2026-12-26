@@ -2,6 +2,7 @@ extends VehicleBody3D
 
 const BikeVisualsClass = preload("res://scripts/BikeVisuals.gd")
 const BikeAudioClass = preload("res://scripts/BikeAudio.gd")
+const LightConeClass = preload("res://scripts/LightCone.gd")
 const SpecClass = preload("res://scripts/VehicleSpec.gd")
 
 var pbr_ref; var vis := {}; var body_root: Node3D; var car_audio; var bv
@@ -14,7 +15,7 @@ var lean_deg: float = 0.0; var light_mode: int = 0; var lights_on: bool = false
 var ind_left: bool = false; var ind_right: bool = false; var hazard_on: bool = false
 var wipers_on: bool = false; var horn_on: bool = false; var abs_active: bool = false; var slip_amount: float = 0.0
 var vehicle_class: String = "BIKE"; var surface_grip_mult: float = 1.0; var tune := {"stage": 0, "susp_h": 0.0, "paint_i": -1}
-var _ind_t: float = 0.0; var _nos_pts: CPUParticles3D
+var _lcone; var _ind_t: float = 0.0; var _nos_pts: CPUParticles3D
 const GEAR_RATIOS := {1: 3.1, 2: 2.1, 3: 1.5, 4: 1.12, 5: 0.88}
 
 func _ready() -> void:
@@ -23,7 +24,8 @@ func _ready() -> void:
 	var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(0.56, 0.85, 2.05)
 	cs.shape = bs; cs.position = Vector3(0, 0.58, 0); add_child(cs)
 	bv = BikeVisualsClass.new(pbr_ref); _build_wheels()
-	car_audio = BikeAudioClass.new(); add_child(car_audio); apply_spec(spec_id)
+	car_audio = BikeAudioClass.new(); add_child(car_audio); _lcone = LightConeClass.new(); add_child(_lcone)
+    apply_spec(spec_id)
 
 func apply_spec(id: String) -> void:
 	spec_id = id; spec = SpecClass.get_bike(id); mass = float(spec["mass"]); max_rpm = float(spec["max_rpm"]); vehicle_class = spec["name"]
@@ -103,7 +105,7 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	var ratio: float = float(GEAR_RATIOS.get(gear, 0.0)); var stage_m: float = 1.0 + float(tune.get("stage", 0)) * 0.16 + (0.45 if nos_active else 0.0)
 	if gear != prev_gear:
 		prev_gear = gear
-        if car_audio and engine_running: car_audio.play_shift()
+		if car_audio and engine_running: car_audio.play_shift()
 	var tgt_rpm: float = clampf(1200.0 + speed_kmh * 62.0 * maxf(0.7, ratio * 0.55) + gas * (max_rpm * 0.22), 1100.0, max_rpm) if engine_running else 0.0
 	rpm = move_toward(rpm, tgt_rpm, delta * 6000.0)
 	rear_wheel.wheel_friction_slip = 1.4 if handbrake else float(spec["grip"]) * surface_grip_mult
@@ -126,11 +128,12 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	return speed_kmh
 
 func toggle_lights() -> void:
+    if _lcone: _lcone.update_mode((light_mode + 1) % 3)
 	light_mode = (light_mode + 1) % 3; lights_on = light_mode > 0
 	vis["head_l"].light_energy = 0.0 if light_mode == 0 else (2.4 if light_mode == 1 else 4.6); vis["head_l"].spot_range = 38.0 if light_mode == 1 else 60.0
 func toggle_engine() -> void:
-    engine_running = not engine_running
-    if engine_running and car_audio: car_audio.play_shift()
+	engine_running = not engine_running
+	if engine_running and car_audio: car_audio.play_shift()
 func toggle_hazard() -> void: hazard_on = not hazard_on
 func toggle_wipers() -> void: wipers_on = not wipers_on
 func set_horn(on: bool) -> void: horn_on = on

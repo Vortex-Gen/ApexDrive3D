@@ -17,5 +17,9 @@
   "l_park": "Car: Parallel Parking",
   "l_hill": "Car: Slope Hill-Hold Start",
   "l_night": "Night Highway: Beam Dipping",
-  "l_monsoon": "Monsoon Ghats: Wet & Fog Survival"
+  "l_monsoon": "Monsoon Ghats: Wet & Fog Survival",
+  "l_plank": "Bike: Narrow Plank Balance",
+  "l_ebrake": "Bike: Emergency ABS Stop",
+  "l_sbend": "Car: Reverse S-Bend Lanes",
+  "l_signal": "Car: Intersection & Indicator Test"
 }

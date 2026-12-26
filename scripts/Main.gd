@@ -146,7 +146,7 @@ func _setup_hud() -> void:
 	_build_menu_and_modals(cl, vp)
 
 func _build_menu_and_modals(cl: CanvasLayer, vp: Vector2) -> void:
-	menu_panel = Panel.new(); menu_panel.position = Vector2(vp.x - 348, 122); menu_panel.size = Vector2(328, 445); menu_panel.add_theme_stylebox_override("panel", sb_normal); menu_panel.visible = false; cl.add_child(menu_panel)
+	menu_panel = Panel.new(); menu_panel.position = Vector2(vp.x - 348, 122); menu_panel.size = Vector2(328, 495); menu_panel.add_theme_stylebox_override("panel", sb_normal); menu_panel.visible = false; cl.add_child(menu_panel)
 	env_btn = _make_tap_btn(menu_panel, "DAY CLEAR", Vector2(14, 14), Vector2(144, 40), func(): env_btn.text = env_mgr.cycle_preset())
 	mode_btn = _make_tap_btn(menu_panel, "GEAR: AUTO", Vector2(168, 14), Vector2(144, 40), func(): active_veh.auto_gear = not active_veh.auto_gear)
 	str_btn = _make_tap_btn(menu_panel, "STR: BTN", Vector2(14, 62), Vector2(144, 40), _on_steer_mode_tap)
@@ -161,12 +161,14 @@ func _build_menu_and_modals(cl: CanvasLayer, vp: Vector2) -> void:
 	_make_tap_btn(menu_panel, "LANG", Vector2(14, 300), Vector2(144, 40), func(): menu_panel.visible = false; acad_ui.lang_panel.visible = true)
 	_make_tap_btn(menu_panel, "QA FPS", Vector2(168, 300), Vector2(144, 40), func(): prof_hud.visible = not prof_hud.visible)
 	_make_tap_btn(menu_panel, "RESET CAR", Vector2(14, 348), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO; active_veh.rotation = Vector3.ZERO; active_veh.position = Vector3(-4.8, 1.2, -48); active_veh.reset_physics_interpolation())
-	_make_tap_btn(menu_panel, "CLOSE", Vector2(168, 348), Vector2(144, 40), func(): menu_panel.visible = false)
+	_make_tap_btn(menu_panel, "TP: CITY", Vector2(14, 396), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.position = Vector3(-4.8, 1.2, -520); active_veh.reset_physics_interpolation(); menu_panel.visible = false)
+    _make_tap_btn(menu_panel, "TP: GHATS", Vector2(168, 396), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.position = Vector3(500, 1.2, 265); active_veh.reset_physics_interpolation(); menu_panel.visible = false)
+    _make_tap_btn(menu_panel, "CLOSE", Vector2(168, 348), Vector2(144, 40), func(): menu_panel.visible = false)
 	store_ui = StoreClass.new(); add_child(store_ui); store_ui.setup(loc)
 	store_ui.vehicle_picked.connect(func(ib, id): _equip_vehicle(ib, id))
 	store_ui.tuning_changed.connect(func(id, t):
-        if active_veh.spec_id == id: active_veh.apply_tuning(t)
-    )
+		if active_veh.spec_id == id: active_veh.apply_tuning(t)
+	)
 	store_ui.test_drive_req.connect(func(ib, id): monet.request_rewarded("TEST_DRIVE", func(): td_id = id; td_timer = 900.0; _equip_vehicle(ib, id); _show_toast("15-MIN TEST DRIVE ACTIVE!")))
 	acad_ui = AcadUIClass.new(); add_child(acad_ui); acad_ui.setup(loc)
 	acad_ui.language_picked.connect(func(c): loc.set_language(c); acad_ui.refresh_labels())
@@ -210,7 +212,7 @@ func _input(event: InputEvent) -> void:
 			elif cam_rig.orbit_tid == -1: cam_rig.orbit_tid = event.index; cam_rig.orbit_idle_t = 0.0
 		else:
 			touches.erase(event.index)
-            if event.index == whl_tid: whl_tid = -1; whl_steer = 0.0
+			if event.index == whl_tid: whl_tid = -1; whl_steer = 0.0
 			if event.index == cam_rig.orbit_tid: cam_rig.orbit_tid = -1; cam_rig.orbit_idle_t = 0.0
 	elif event is InputEventScreenDrag:
 		if event.index == whl_tid: whl_steer = clampf(-(event.position - radar.wheel_rect.get_center()).x / 72.0, -1.0, 1.0)
@@ -259,7 +261,7 @@ func _physics_process(delta: float) -> void:
 	mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
 	hud_lbl.text = "%d KMH | G:%s | %dC | %s" % [int(kmh), g_txt, loc.coins, world_stream.get_biome_name(active_veh.global_position)]
 	rpm_bar.value = active_veh.rpm
-    if grade_mat: grade_mat.set_shader_parameter("speed_norm", clampf(kmh / 180.0, 0.0, 1.0))
+	if grade_mat: grade_mat.set_shader_parameter("speed_norm", clampf(kmh / 180.0, 0.0, 1.0))
 	env_mgr.step(delta, qual_idx); bill_mgr.step(delta)
 	real_hud.held_map = {"gas": g_h, "brk": b_h, "hb": hb_h, "left": l_h, "right": r_h, "horn": hrn_h, "nos": nos_h}
 	real_hud.engine_on = active_veh.engine_running; real_hud.nos_fuel = active_veh.nos_fuel
@@ -271,12 +273,12 @@ func _physics_process(delta: float) -> void:
 	sig_mgr.step(delta, active_veh.global_position, kmh); judge.step(delta, active_veh, steer, world_stream.get_biome_name(active_veh.global_position), env_mgr.current_preset, traffic_ai.cars)
 	hum_sys.step(delta, active_veh.global_position, kmh, hrn_h, qual_idx); traffic_ai.step(delta, active_veh.global_position, active_veh.light_mode, qual_idx)
 	var n_txt: String = net_cli.step(delta, active_veh, is_bike)
-    if net_cli.active: net_btn.text = n_txt
+	if net_cli.active: net_btn.text = n_txt
 	if active_veh.fuel < 8.0 and not monet.panel.visible:
 		monet.prompt_reward("FUEL_TANK", "LOW FUEL!", "Watch short ad for instant FREE Full Tank?", func(): active_veh.refuel(100.0); _show_toast("FULL TANK REFUELED!"))
 	if toast_t > 0.0:
 		toast_t -= delta
-        if toast_t <= 0.0: toast_lbl.visible = false
+		if toast_t <= 0.0: toast_lbl.visible = false
 	var tgt_v: Vector3 = acad.get_target() if not acad.active_lesson.is_empty() else jobs_mgr.get_target()
 	radar.veh_pos = active_veh.global_position; radar.veh_yaw = active_veh.rotation.y; radar.fuel_pts = world_stream.hooks["fuel_pads"]
 	radar.sig_green = (sig_mgr.get_phase("NS") == 0); radar.has_tgt = (tgt_v != Vector3.ZERO); radar.lesson_tgt = tgt_v; radar.queue_redraw()

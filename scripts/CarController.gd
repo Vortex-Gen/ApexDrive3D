@@ -2,6 +2,7 @@ extends VehicleBody3D
 
 const CarVisualsClass = preload("res://scripts/CarVisuals.gd")
 const CarAudioClass = preload("res://scripts/CarAudio.gd")
+const LightConeClass = preload("res://scripts/LightCone.gd")
 const SpecClass = preload("res://scripts/VehicleSpec.gd")
 
 var pbr_ref; var vis := {}; var car_audio
@@ -14,7 +15,7 @@ var light_mode: int = 0; var lights_on: bool = false; var ind_left: bool = false
 var hazard_on: bool = false; var wipers_on: bool = false; var horn_on: bool = false
 var abs_active: bool = false; var slip_amount: float = 0.0; var vehicle_class: String = "SEDAN"
 var surface_grip_mult: float = 1.0; var night_dim: bool = false; var tune := {"stage": 0, "susp_h": 0.0, "paint_i": -1}
-var _ind_t: float = 0.0; var _abs_t: float = 0.0; var _gas_s: float = 0.0; var _mir_t: float = 0.0
+var _lcone; var _ind_t: float = 0.0; var _abs_t: float = 0.0; var _gas_s: float = 0.0; var _mir_t: float = 0.0
 var _wiper_t: float = 0.0; var _shift_anim_t: float = 0.0; var _prev_vel := Vector3.ZERO
 var _stalk_l: Node3D; var _stalk_r: Node3D; var _siren_root: Node3D; var _siren_r: StandardMaterial3D; var _siren_b: StandardMaterial3D; var _nos_pts: CPUParticles3D
 
@@ -28,7 +29,8 @@ func _ready() -> void:
     cs.shape = bs; cs.position = Vector3(0, 0.56, 0); add_child(cs)
     var cv = CarVisualsClass.new(pbr_ref); vis = cv.build_sedan(self, spec.get("model", "sedan"))
     _build_wheels(cv); _add_cockpit_extras()
-    car_audio = CarAudioClass.new(); add_child(car_audio); apply_spec(spec_id)
+    car_audio = CarAudioClass.new(); add_child(car_audio); _lcone = LightConeClass.new(); add_child(_lcone)
+    apply_spec(spec_id)
 
 func _add_cockpit_extras() -> void:
     var root: Node3D = vis["body_root"]; var sw: Node3D = vis["steer_wheel"]
@@ -162,6 +164,7 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
     return speed_kmh
 
 func toggle_lights() -> void:
+    if _lcone: _lcone.update_mode((light_mode + 1) % 3)
     light_mode = (light_mode + 1) % 3; lights_on = light_mode > 0
     var e: float = 0.0 if light_mode == 0 else (2.2 if light_mode == 1 else 4.8); var rng: float = 38.0 if light_mode == 1 else 62.0
     vis["head_l"].light_energy = e; vis["head_r"].light_energy = e; vis["head_l"].spot_range = rng; vis["head_r"].spot_range = rng
