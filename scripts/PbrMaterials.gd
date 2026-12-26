@@ -31,14 +31,14 @@ func _noise_img(sz: int, freq: float, oct: int, sd: int) -> Image:
     return img
 
 func _normal_tex(gray_img: Image, strength: float) -> ImageTexture:
-    var nimg := gray_img.duplicate()
+    var nimg := gray_img.duplicate() as Image
     nimg.bump_map_to_normal_map(strength)
     nimg.generate_mipmaps()
     return ImageTexture.create_from_image(nimg)
 
 func _build_terrain_mats() -> void:
     var a_base := _noise_img(512, 0.14, 4, 42)
-    var a_alb := a_base.duplicate()
+    var a_alb := a_base.duplicate() as Image
     a_alb.adjust_bcs(0.22, 1.35, 0.0)
     # Subtle darker worn tire-track lanes
     var trk := Color(0.08, 0.085, 0.095, 0.32)
@@ -55,7 +55,7 @@ func _build_terrain_mats() -> void:
     asphalt.uv1_scale = Vector3(1, 24, 1)
 
     var g_base := _noise_img(512, 0.045, 4, 88)
-    var g_alb := g_base.duplicate()
+    var g_alb := g_base.duplicate() as Image
     g_alb.adjust_bcs(0.38, 1.25, 1.0)
     g_alb.generate_mipmaps()
     grass = StandardMaterial3D.new()

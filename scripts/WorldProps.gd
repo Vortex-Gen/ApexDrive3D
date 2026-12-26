@@ -62,7 +62,7 @@ func _build_architecture() -> void:
         _add_box_mesh(b, Vector3(w + 3.2, 1.4, 0.35), Vector3(0, 0.7, d * 0.5 + 1.6), parapet_m)
         add_child(b)
 
-func _spawn_mm(mesh: Mesh, mat: Material, xfs: Array[Transform3D], cols: Array[Color] = []) -> void:
+func _spawn_mm(mesh: Mesh, mat: Material, xfs: Array[Transform3D], cols: Array = []) -> void:
     if xfs.is_empty():
         return
     var mm := MultiMesh.new()
@@ -83,7 +83,7 @@ func _build_trees_mm() -> void:
     rng.seed = 303
     var trunk_xfs: Array[Transform3D] = []
     var leaf_xfs: Array[Transform3D] = []
-    var leaf_cols: Array[Color] = []
+    var leaf_cols: Array = []
     var greens := [Color(0.14, 0.38, 0.14), Color(0.18, 0.44, 0.16), Color(0.12, 0.32, 0.13)]
 
     for z in range(-420, 440, 28):
