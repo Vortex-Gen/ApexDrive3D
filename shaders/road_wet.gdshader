@@ -5,38 +5,31 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec2 uv_scale = vec2(1.0, 24.0);
 uniform vec3 sky_col : source_color = vec3(0.62, 0.76, 0.90);
+uniform float wetness : hint_range(0.0, 1.0) = 0.20;
 varying vec3 world_p;
 
-float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 41.3);
-    return fract(p.x * p.y);
-}
-
+float hash21(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 41.3); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
-    vec2 i = floor(p); vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
+    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-
-void vertex() {
-    world_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
+void vertex() { world_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-    vec2 uv = UV * uv_scale;
-    float p_mask = smoothstep(0.56, 0.74, vnoise(world_p.xz * 0.042) * 0.7 + vnoise(world_p.xz * 0.13) * 0.3);
-    vec2 flow = vec2(sin(world_p.z * 0.4 + TIME * 0.9), cos(world_p.x * 0.4 + TIME * 0.7)) * 0.004 * p_mask;
-    vec3 col = texture(albedo_tex, uv + flow).rgb;
-    vec3 nrm = texture(normal_tex, uv).rgb;
-    NORMAL_MAP = mix(nrm, vec3(0.5, 0.5, 1.0), p_mask * 0.88);
-    NORMAL_MAP_DEPTH = 0.8;
+    vec2 uv_micro = UV * uv_scale;
+    vec2 uv_macro = world_p.xz * 0.035;
+    float wear = vnoise(uv_macro);
+    float p_raw = vnoise(world_p.xz * 0.045) * 0.65 + vnoise(world_p.xz * 0.14) * 0.35;
+    float p_mask = smoothstep(mix(0.95, 0.36, wetness), mix(1.0, 0.56, wetness), p_raw) * wetness;
+    float rip = sin(length(fract(world_p.xz * 0.9) - 0.5) * 32.0 - TIME * 7.5) * 0.025 * p_mask * wetness;
+    vec3 col = texture(albedo_tex, uv_micro).rgb * (0.85 + 0.30 * wear);
+    vec3 nrm = texture(normal_tex, uv_micro).rgb;
+    NORMAL_MAP = mix(nrm, vec3(0.5 + rip, 0.5 + rip, 1.0), p_mask * 0.9);
+    NORMAL_MAP_DEPTH = 0.85;
     float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-    float f0 = 0.02;
-    float fres = f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0);
-    ALBEDO = col * mix(1.0, 0.52, p_mask);
-    ROUGHNESS = mix(0.82, 0.08, p_mask);
-    METALLIC = mix(0.02, 0.18, p_mask);
-    SPECULAR = mix(0.45, 0.85, p_mask);
-    EMISSION = sky_col * fres * p_mask * 0.42;
+    float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+    ALBEDO = col * mix(1.0, 0.48, p_mask);
+    ROUGHNESS = mix(mix(0.84, 0.68, wear), 0.06, p_mask);
+    METALLIC = mix(0.02, 0.20, p_mask);
+    SPECULAR = mix(0.45, 0.88, p_mask);
+    EMISSION = sky_col * fres * p_mask * 0.38;
 }

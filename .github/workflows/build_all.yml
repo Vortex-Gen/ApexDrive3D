@@ -1,14 +1,11 @@
 name: Build Android APK & Windows EXE
-
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
-
 env:
   GODOT_VER: "4.8-stable"
   GODOT_DIR: "4.8.stable"
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,7 +21,7 @@ jobs:
           path: |
             /tmp/godot-bin
             ~/.local/share/godot/export_templates
-          key: godot-${{ env.GODOT_VER }}-v1
+          key: godot-${{ env.GODOT_VER }}-v2
       - name: Download Godot & Export Templates
         if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
@@ -33,22 +30,16 @@ jobs:
           unzip -q /tmp/g.zip -d /tmp/godot-bin && mv /tmp/godot-bin/Godot_v* /tmp/godot-bin/godot && chmod +x /tmp/godot-bin/godot
           curl -fL "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VER }}/Godot_v${{ env.GODOT_VER }}_export_templates.tpz" -o /tmp/t.zip
           unzip -q /tmp/t.zip -d /tmp/tpl && mv /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${{ env.GODOT_DIR }}/
-      - name: Configure Android Debug Keystore & SDK
+      - name: Validate GDScript Syntax & Import
+        run: |
+          /tmp/godot-bin/godot --headless --import --quit 2>&1 | tee /tmp/godot_chk.log
+          if grep -qiE "Parse Error|SCRIPT ERROR" /tmp/godot_chk.log; then exit 1; fi
+      - name: Configure Android SDK & Export
         run: |
           mkdir -p ~/.config/godot builds/win
           keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          cat << EOT > ~/.config/godot/editor_settings-4.tres
-          [gd_resource type="EditorSettings" format=3]
-          [resource]
-          export/android/android_sdk_path = "${{ env.ANDROID_HOME }}"
-          export/android/debug_keystore = "/tmp/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          EOT
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "/tmp/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "${{ env.ANDROID_HOME }}" > ~/.config/godot/editor_settings-4.tres
           cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.8.tres
-      - name: Import & Export Android APK + Windows EXE
-        run: |
-          /tmp/godot-bin/godot --headless --import || true
           /tmp/godot-bin/godot --headless --export-debug "Android" builds/ApexDrive3D.apk
           /tmp/godot-bin/godot --headless --export-release "Windows Desktop" builds/win/ApexDrive3D.exe
           cd builds/win && zip -r ../ApexDrive3D-Windows-x64.zip .
