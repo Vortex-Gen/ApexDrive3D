@@ -14,17 +14,22 @@ const JudgeClass = preload("res://scripts/RuleJudge.gd")
 const AcadClass = preload("res://scripts/AcademyManager.gd")
 const RadarClass = preload("res://scripts/RadarHud.gd")
 const AcadUIClass = preload("res://scripts/AcademyUI.gd")
+const NetClass = preload("res://scripts/NetClient.gd")
+const UpdClass = preload("res://scripts/ConfigUpdater.gd")
+const BillClass = preload("res://scripts/BillboardManager.gd")
+const MonetClass = preload("res://scripts/MonetizationManager.gd")
+const ProfClass = preload("res://scripts/ProfilerHud.gd")
 const CAR_IDS := ["SEDAN", "HATCH", "SUV", "SUPER"]; const BIKE_IDS := ["SBK", "NAKED", "CAFE", "125CC"]
 
 var world_stream; var car; var bike; var active_veh; var is_bike: bool = false
-var env_mgr; var sig_mgr; var hum_sys; var traffic_ai; var skid_pool
-var loc; var judge; var acad; var radar; var acad_ui
-var car_idx: int = 0; var bike_idx: int = 0; var steer_mode: int = 0 # 0=BTN, 1=WHL, 2=TILT
+var env_mgr; var sig_mgr; var hum_sys; var traffic_ai; var skid_pool; var loc; var judge; var acad; var radar; var acad_ui
+var net_cli; var upd; var bill_mgr; var monet; var prof_hud; var last_lesson_idx: int = 0
+var car_idx: int = 0; var bike_idx: int = 0; var steer_mode: int = 0
 var cam: Camera3D; var sun: DirectionalLight3D; var world_env: WorldEnvironment
 var hud_lbl: Label; var toast_lbl: Label; var toast_t: float = 0.0; var rpm_bar: ProgressBar
 var touches: Dictionary = {}; var btn_rects: Dictionary = {}; var btn_panels: Dictionary = {}
 var mode_btn: Button; var cam_btn: Button; var veh_btn: Button; var mdl_btn: Button; var str_btn: Button
-var orb_btn: Button; var lgt_btn: Button; var env_btn: Button; var qual_btn: Button; var pbr
+var orb_btn: Button; var lgt_btn: Button; var env_btn: Button; var qual_btn: Button; var net_btn: Button; var pbr
 var sb_normal: StyleBoxFlat; var sb_pressed: StyleBoxFlat
 var orbit_tid: int = -1; var whl_tid: int = -1; var whl_steer: float = 0.0
 var orbit_yaw: float = 0.0; var orbit_pitch: float = 0.24; var orbit_idle_t: float = 0.0
@@ -41,8 +46,11 @@ func _ready() -> void:
     sig_mgr = SigMgrClass.new(); add_child(sig_mgr)
     hum_sys = HumSysClass.new(); hum_sys.signal_mgr = sig_mgr; hum_sys.env_mgr = env_mgr; add_child(hum_sys)
     traffic_ai = TrafficClass.new(); traffic_ai.signal_mgr = sig_mgr; traffic_ai.env_mgr = env_mgr; traffic_ai.pbr = pbr; add_child(traffic_ai)
-    skid_pool = SkidClass.new(); add_child(skid_pool)
-    loc = LocClass.new(); add_child(loc); judge = JudgeClass.new(); acad = AcadClass.new(); add_child(acad)
+    skid_pool = SkidClass.new(); add_child(skid_pool); loc = LocClass.new(); add_child(loc); judge = JudgeClass.new(); acad = AcadClass.new(); add_child(acad)
+    net_cli = NetClass.new(); add_child(net_cli); upd = UpdClass.new(); add_child(upd)
+    bill_mgr = BillClass.new(); add_child(bill_mgr); bill_mgr.setup(world_stream.bm.billboard_mat)
+    monet = MonetClass.new(); add_child(monet)
+    upd.update_found.connect(func(v, _n, _u): _show_toast("UPDATE v%s AVAILABLE ON GITHUB!" % v))
     sig_mgr.red_light_jumped.connect(func(): judge.record_violation("red_light", 25))
     judge.infraction.connect(func(cid, _pts): _show_toast(loc.tr_key(cid)); loc.play_cue(cid))
     acad.lesson_finished.connect(func(ok, sc, tk, rw): loc.coins += rw; loc.xp += rw; loc.save_all(); acad_ui.show_result(ok, sc, tk, rw, judge.log_items))
@@ -59,7 +67,6 @@ func _setup_sky() -> void:
     env.glow_intensity = 0.28; env.glow_bloom = 0.08; env.glow_hdr_threshold = 1.15; env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
     env.fog_light_color = Color(0.68, 0.80, 0.90); env.fog_density = 0.0012; env.fog_sky_affect = 0.28
     world_env = WorldEnvironment.new(); world_env.environment = env; add_child(world_env)
-
 func _apply_quality(idx: int) -> void:
     qual_idx = idx; sun.directional_shadow_max_distance = [55.0, 85.0, 120.0][idx]
     get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][idx]
@@ -84,15 +91,15 @@ func _cycle_model() -> void:
     else: car_idx = (car_idx + 1) % CAR_IDS.size(); car.apply_spec(CAR_IDS[car_idx]); mdl_btn.text = CAR_IDS[car_idx]
     rpm_bar.max_value = active_veh.max_rpm
 func _start_lesson(idx: int) -> void:
-    var l: Dictionary = acad.start_lesson(idx); _switch_vehicle(1 if l["veh"] == "BIKE" else 0)
-    active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
-    active_veh.position = l["spawn"]; active_veh.rotation = Vector3(0, l["rot"], 0)
+    last_lesson_idx = idx; var l: Dictionary = acad.start_lesson(idx); _switch_vehicle(1 if l["veh"] == "BIKE" else 0)
+    active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO; active_veh.position = l["spawn"]; active_veh.rotation = Vector3(0, l["rot"], 0)
     env_mgr.apply_preset(l["env"]); env_btn.text = env_mgr.NAMES[l["env"]]; judge.reset(); _show_toast(loc.tr_key(l["key"]))
 
 func _setup_hud() -> void:
     var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl); var vp: Vector2 = get_viewport().get_visible_rect().size
     radar = RadarClass.new(); radar.set_anchors_preset(Control.PRESET_FULL_RECT); radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
     radar.wheel_rect = Rect2(36, vp.y - 196, 175, 175); cl.add_child(radar)
+    prof_hud = ProfClass.new(); prof_hud.world_ref = world_stream; cl.add_child(prof_hud)
     sb_normal = _make_style(Color(0.05, 0.07, 0.11, 0.76), Color(0.32, 0.65, 0.90, 0.42), 2, 12)
     sb_pressed = _make_style(Color(0.12, 0.28, 0.44, 0.88), Color(0.45, 0.88, 1.0, 0.85), 2, 12)
     var top_bar := Panel.new(); top_bar.position = Vector2(22, 14); top_bar.size = Vector2(540, 52); top_bar.add_theme_stylebox_override("panel", sb_normal); cl.add_child(top_bar)
@@ -109,6 +116,7 @@ func _setup_hud() -> void:
     lgt_btn = _make_tap_btn(cl, "LGT: OFF", Vector2(vp.x - 462, 16), Vector2(86, 42), func(): active_veh.toggle_lights(); lgt_btn.text = "LGT: %s" % ["OFF", "LOW", "HIGH"][active_veh.light_mode])
     _make_tap_btn(cl, "ACADEMY", Vector2(vp.x - 564, 16), Vector2(94, 42), func(): acad_ui.refresh_labels(); acad_ui.lessons_panel.visible = true)
     _make_tap_btn(cl, "LANG", Vector2(vp.x - 636, 16), Vector2(64, 42), func(): acad_ui.lang_panel.visible = true)
+    net_btn = _make_tap_btn(cl, "NET: OFF", Vector2(vp.x - 758, 66), Vector2(88, 40), func(): net_btn.text = net_cli.toggle_online())
     env_btn = _make_tap_btn(cl, "DAY CLEAR", Vector2(vp.x - 664, 66), Vector2(110, 40), func(): env_btn.text = env_mgr.cycle_preset())
     mdl_btn = _make_tap_btn(cl, "SEDAN", Vector2(vp.x - 546, 66), Vector2(86, 40), func(): _cycle_model())
     qual_btn = _make_tap_btn(cl, "QUAL: MED", Vector2(vp.x - 452, 66), Vector2(96, 40), func(): _apply_quality((qual_idx + 1) % 3))
@@ -123,7 +131,8 @@ func _setup_hud() -> void:
     _make_tap_btn(cl, "IND >", Vector2(108, 72), Vector2(78, 38), func(): active_veh.ind_right = not active_veh.ind_right; if active_veh.ind_right: active_veh.ind_left = false)
     _make_tap_btn(cl, "WIPER", Vector2(194, 72), Vector2(72, 38), func(): active_veh.toggle_wipers())
     _make_tap_btn(cl, "HAZ", Vector2(274, 72), Vector2(62, 38), func(): active_veh.toggle_hazard())
-    _make_tap_btn(cl, "RST", Vector2(344, 72), Vector2(62, 38), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO; active_veh.rotation = Vector3.ZERO; active_veh.position = Vector3(-4.8, 1.2, -48); orbit_yaw = 0.0)
+    _make_tap_btn(cl, "QA", Vector2(344, 72), Vector2(56, 38), func(): prof_hud.visible = not prof_hud.visible)
+    _make_tap_btn(cl, "RST", Vector2(408, 72), Vector2(58, 38), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO; active_veh.rotation = Vector3.ZERO; active_veh.position = Vector3(-4.8, 1.2, -48); orbit_yaw = 0.0)
 
     btn_rects = {"left": Rect2(36, vp.y - 154, 118, 118), "right": Rect2(170, vp.y - 154, 118, 118), "horn": Rect2(180, 120, 80, 40), "hb": Rect2(vp.x - 442, vp.y - 138, 100, 100), "brake": Rect2(vp.x - 324, vp.y - 154, 124, 118), "gas": Rect2(vp.x - 180, vp.y - 188, 140, 152)}
     for k in btn_rects.keys():
@@ -134,6 +143,8 @@ func _setup_hud() -> void:
     acad_ui.language_picked.connect(func(c): loc.set_language(c); acad_ui.refresh_labels())
     acad_ui.lesson_picked.connect(func(idx): _start_lesson(idx))
     acad_ui.free_roam_picked.connect(func(): acad.stop_lesson(); judge.reset())
+    acad_ui.reward_retry_req.connect(func(): monet.request_rewarded("EXAM_RETRY", func(): _start_lesson(last_lesson_idx)))
+    acad_ui.reward_double_req.connect(func(c): monet.request_rewarded("DOUBLE_COINS", func(): loc.coins += c; loc.save_all(); _show_toast("+%d BONUS COINS!" % c)))
 func _is_ui_zone(pos: Vector2) -> bool:
     if pos.y < 118.0: return true
     if steer_mode == 1 and radar.wheel_rect.grow(14.0).has_point(pos): return true
@@ -155,9 +166,7 @@ func _input(event: InputEvent) -> void:
         if event.index == whl_tid: _upd_wheel(event.position)
         elif event.index == orbit_tid: orbit_yaw -= event.relative.x * 0.007; orbit_pitch = clampf(orbit_pitch + event.relative.y * 0.005, 0.06, 0.85); orbit_idle_t = 0.0
         elif touches.has(event.index): touches[event.index] = event.position
-func _upd_wheel(pos: Vector2) -> void:
-    var d: Vector2 = pos - radar.wheel_rect.get_center()
-    whl_steer = clampf(-d.x / 72.0, -1.0, 1.0)
+func _upd_wheel(pos: Vector2) -> void: whl_steer = clampf(-(pos - radar.wheel_rect.get_center()).x / 72.0, -1.0, 1.0)
 func _btn_held(key: String) -> bool:
     var r: Rect2 = btn_rects[key]; for p: Vector2 in touches.values(): if r.has_point(p): return true
     return false
@@ -184,16 +193,18 @@ func _physics_process(delta: float) -> void:
     mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
     var biome: String = world_stream.get_biome_name(active_veh.global_position)
     hud_lbl.text = "%d KMH | G:%s | SCR:%d | %s" % [int(kmh), g_txt, judge.score, biome]
-    rpm_bar.value = active_veh.rpm; env_mgr.step(delta, qual_idx)
+    rpm_bar.value = active_veh.rpm; env_mgr.step(delta, qual_idx); bill_mgr.step(delta)
     active_veh.surface_grip_mult = world_stream.get_surface_grip(active_veh.global_position, 0.92 if env_mgr.current_preset == 3 else 0.15)
-    var ev_msg: String = world_stream.step(delta, active_veh, kmh)
-    if ev_msg != "": _show_toast(ev_msg)
-    var amsg: String = acad.step(delta, active_veh, judge.score)
-    if amsg != "": _show_toast(amsg)
+    var ev_msg: String = world_stream.step(delta, active_veh, kmh); if ev_msg != "": _show_toast(ev_msg)
+    var amsg: String = acad.step(delta, active_veh, judge.score); if amsg != "": _show_toast(amsg)
     sig_mgr.step(delta, active_veh.global_position, kmh)
     judge.step(delta, active_veh, steer, biome, env_mgr.current_preset, traffic_ai.cars)
     hum_sys.step(delta, active_veh.global_position, kmh, hrn_h, qual_idx)
     traffic_ai.step(delta, active_veh.global_position, active_veh.light_mode, qual_idx)
+    var n_txt: String = net_cli.step(delta, active_veh, is_bike)
+    if net_cli.active: net_btn.text = n_txt
+    if active_veh.fuel < 8.0 and not monet.panel.visible:
+        monet.prompt_reward("FUEL_TANK", "LOW FUEL!", "Watch short ad for instant FREE Full Tank?", func(): active_veh.refuel(100.0); _show_toast("FULL TANK REFUELED!"))
     if toast_t > 0.0: toast_t -= delta; if toast_t <= 0.0: toast_lbl.visible = false
     radar.veh_pos = active_veh.global_position; radar.veh_yaw = active_veh.rotation.y
     radar.fuel_pts = world_stream.hooks["fuel_pads"]; radar.sig_green = (sig_mgr.get_phase("NS") == 0)
