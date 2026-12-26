@@ -16,7 +16,7 @@ var abs_active: bool = false; var slip_amount: float = 0.0; var vehicle_class: S
 var surface_grip_mult: float = 1.0; var night_dim: bool = false; var tune := {"stage": 0, "susp_h": 0.0, "paint_i": -1}
 var _ind_t: float = 0.0; var _abs_t: float = 0.0; var _gas_s: float = 0.0; var _mir_t: float = 0.0
 var _wiper_t: float = 0.0; var _shift_anim_t: float = 0.0; var _prev_vel := Vector3.ZERO
-var _stalk_l: Node3D; var _stalk_r: Node3D; var _siren_root: Node3D; var _siren_r: StandardMaterial3D; var _siren_b: StandardMaterial3D; var _nos_trail: Trail3D
+var _stalk_l: Node3D; var _stalk_r: Node3D; var _siren_root: Node3D; var _siren_r: StandardMaterial3D; var _siren_b: StandardMaterial3D; var _nos_pts: CPUParticles3D
 
 const GEAR_RATIOS := {1: 3.40, 2: 2.25, 3: 1.56, 4: 1.15, 5: 0.88, 6: 0.70}
 const GEAR_ROT := {-1: Vector3(-16, 0, -14), 0: Vector3.ZERO, 1: Vector3(16, 0, 14), 2: Vector3(-16, 0, 14), 3: Vector3(16, 0, 0), 4: Vector3(-16, 0, 0), 5: Vector3(16, 0, -14), 6: Vector3(-16, 0, -14)}
@@ -42,9 +42,9 @@ func _add_cockpit_extras() -> void:
     _siren_b = StandardMaterial3D.new(); _siren_b.albedo_color = Color.BLUE; _siren_b.emission_enabled = true; _siren_b.emission = Color(0.15, 0.45, 1.0)
     for sx in [[0.28, _siren_r], [-0.28, _siren_b]]:
         var sm := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(0.48, 0.11, 0.22); b.material = sx[1]; sm.mesh = b; sm.position = Vector3(sx[0], 0, 0); _siren_root.add_child(sm)
-    _nos_trail = Trail3D.new(); _nos_trail.position = Vector3(0.55, 0.21, -2.38); _nos_trail.lifetime = 0.24; _nos_trail.width = 0.16
-    var nm := StandardMaterial3D.new(); nm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; nm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    nm.albedo_color = Color(0.25, 0.72, 1.0, 0.75); _nos_trail.material_override = nm; _nos_trail.visible = false; root.add_child(_nos_trail)
+    _nos_pts = vis["ex_pt"].duplicate(); _nos_pts.position = Vector3(0.55, 0.21, -2.38); _nos_pts.emitting = false
+    var ng := Gradient.new(); ng.set_color(0, Color(0.2, 0.75, 1.0, 0.85)); ng.set_color(1, Color(0.2, 0.75, 1.0, 0.0))
+    _nos_pts.color_ramp = ng; root.add_child(_nos_pts)
 
 func apply_spec(id: String) -> void:
     spec_id = id; spec = SpecClass.get_car(id); mass = float(spec["mass"]); max_rpm = float(spec["max_rpm"]); vehicle_class = spec["name"]
@@ -91,7 +91,7 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
     if can_drive and _gas_s > 0.05: fuel = maxf(0.0, fuel - _gas_s * delta * 0.04)
     if nos_active and can_drive and nos_fuel > 0.0 and _gas_s > 0.1: nos_fuel = maxf(0.0, nos_fuel - delta * 24.0)
     else: nos_active = false; nos_fuel = minf(100.0, nos_fuel + delta * 3.5)
-    _nos_trail.visible = nos_active
+    if _nos_pts: _nos_pts.emitting = nos_active
     if auto_gear:
         if brk > 0.1 and fwd_vel < 1.0: gear = -1
         elif gear <= 0 and gas > 0.1: gear = 1
@@ -165,7 +165,9 @@ func toggle_lights() -> void:
     light_mode = (light_mode + 1) % 3; lights_on = light_mode > 0
     var e: float = 0.0 if light_mode == 0 else (2.2 if light_mode == 1 else 4.8); var rng: float = 38.0 if light_mode == 1 else 62.0
     vis["head_l"].light_energy = e; vis["head_r"].light_energy = e; vis["head_l"].spot_range = rng; vis["head_r"].spot_range = rng
-func toggle_engine() -> void: engine_running = not engine_running; if engine_running and car_audio: car_audio.play_shift()
+func toggle_engine() -> void:
+    engine_running = not engine_running
+    if engine_running and car_audio: car_audio.play_shift()
 func toggle_hazard() -> void: hazard_on = not hazard_on
 func toggle_wipers() -> void: wipers_on = not wipers_on
 func set_horn(on: bool) -> void: horn_on = on

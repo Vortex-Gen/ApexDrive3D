@@ -21,7 +21,8 @@ func _ready() -> void:
 
 func _mk(st: AudioStreamWAV, db: float, auto_play: bool, bus_nm: String) -> AudioStreamPlayer3D:
     var p := AudioStreamPlayer3D.new(); p.stream = st; p.volume_db = db; p.unit_size = 14.0; p.bus = bus_nm
-    add_child(p); if auto_play: p.play()
+    add_child(p)
+    if auto_play: p.play()
     return p
 
 func _combustion_wav(f0: float, lope: bool) -> AudioStreamWAV:

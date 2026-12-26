@@ -21,7 +21,8 @@ func _ready() -> void:
 
 func _mk(st: AudioStreamWAV, db: float, ap: bool, bus_nm: String) -> AudioStreamPlayer3D:
     var p := AudioStreamPlayer3D.new(); p.stream = st; p.volume_db = db; p.unit_size = 12.0; p.bus = bus_nm
-    add_child(p); if ap: p.play()
+    add_child(p)
+    if ap: p.play()
     return p
 
 func _bike_wav(f0: float, thump: bool) -> AudioStreamWAV:
