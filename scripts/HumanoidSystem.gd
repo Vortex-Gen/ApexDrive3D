@@ -13,7 +13,7 @@ func _ready() -> void:
 func _spawn_academy_coach() -> void:
     var d: Dictionary = BuilderClass.build_person(0)
     var r: Node3D = d["root"]
-    r.position = Vector3(-16.0, 0.12, -2.0); r.rotation_degrees = Vector3(0, 90, 0)
+    r.position = Vector3(-16.0, 0.18, -2.0); r.rotation_degrees = Vector3(0, 90, 0)
     add_child(r); d["is_coach"] = true; d["phase"] = 0.0; d["dodge_t"] = 0.0
     peds.append(d)
 
@@ -28,10 +28,10 @@ func _spawn_crowd(count: int) -> void:
         if is_cross:
             d["mode"] = "CROSS"; d["axis"] = "EW" if i % 8 == 0 else "NS"
             d["dir"] = 1.0 if (i % 2 == 0) else -1.0
-            r.position = Vector3(-13.0 * d["dir"], 0.12, 12.8 if d["dir"] > 0 else -12.8)
+            r.position = Vector3(-13.0 * d["dir"], 0.18, 12.8 if d["dir"] > 0 else -12.8)
         else:
             d["mode"] = "WALK"; d["dir"] = 1.0 if rng.randf() > 0.5 else -1.0
-            d["base_x"] = sx; r.position = Vector3(sx, 0.12, sz)
+            d["base_x"] = sx; r.position = Vector3(sx, 0.18, sz)
         d["spd"] = rng.randf_range(1.25, 1.75); d["phase"] = rng.randf_range(0.0, TAU)
         d["dodge_t"] = 0.0; d["is_coach"] = false; add_child(r); peds.append(d)
 

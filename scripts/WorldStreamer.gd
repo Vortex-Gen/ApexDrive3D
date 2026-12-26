@@ -74,7 +74,8 @@ func step(delta: float, veh, kmh: float) -> String:
     for sh in hooks["showrooms"]:
         if is_instance_valid(sh): (sh as Node3D).rotation.y += delta * 0.65
     for tg in hooks["toll_gates"]:
-        var piv: Node3D = tg["piv"]; if not is_instance_valid(piv): continue
+        var piv: Node3D = tg["piv"]
+        if not is_instance_valid(piv): continue
         var open_g: bool = pos.distance_to(tg["pos"]) < 24.0
         piv.rotation.z = lerpf(piv.rotation.z, deg_to_rad(75.0) if open_g else 0.0, clampf(delta * 5.0, 0.0, 1.0))
     for fp: Vector3 in hooks["fuel_pads"]:

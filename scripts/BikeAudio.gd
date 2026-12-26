@@ -53,7 +53,9 @@ func _noise_wav(dur: float, lp: float, loop_on: bool) -> AudioStreamWAV:
 
 func set_cockpit_muffle(inside: bool) -> void: AudioRigClass.set_muffle_cutoff(2400.0 if inside else 18000.0)
 func play_shift() -> void: shift_p.pitch_scale = randf_range(0.95, 1.15); shift_p.play()
-func play_bump() -> void: if not bump_p.playing: bump_p.play()
+func play_bump() -> void:
+    if not bump_p.playing:
+        bump_p.play()
 
 func update_audio(rpm: float, gas: float, kmh: float, slip: float, blink_on: bool, horn_held: bool, max_rpm: float = 13500.0) -> void:
     var norm: float = clampf((rpm - 1100.0) / maxf(1500.0, max_rpm - 1100.0), 0.0, 1.0)
