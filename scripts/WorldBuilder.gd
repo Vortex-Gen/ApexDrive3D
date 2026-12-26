@@ -1,42 +1,17 @@
 extends Node3D
 
-var asphalt_mat: StandardMaterial3D
-var grass_mat: StandardMaterial3D
-var line_mat: StandardMaterial3D
+const WorldPropsClass = preload("res://scripts/WorldProps.gd")
+var pbr
 
 func _ready() -> void:
-    _make_materials()
     _build_terrain()
     _build_highways()
     _build_flyover()
     _build_academy_zone()
-    _build_city_props()
-
-func _make_materials() -> void:
-    var img := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
-    var rng := RandomNumberGenerator.new()
-    rng.seed = 42
-    for y in 128:
-        for x in 128:
-            var n := rng.randf_range(-0.025, 0.025)
-            img.set_pixel(x, y, Color(0.14 + n, 0.145 + n, 0.16 + n, 1.0))
-    asphalt_mat = StandardMaterial3D.new()
-    asphalt_mat.albedo_texture = ImageTexture.create_from_image(img)
-    asphalt_mat.uv1_scale = Vector3(1, 20, 1)
-    asphalt_mat.roughness = 0.85
-
-    var gimg := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
-    for y in 128:
-        for x in 128:
-            var n := rng.randf_range(-0.03, 0.03)
-            gimg.set_pixel(x, y, Color(0.16 + n, 0.34 + n, 0.15 + n, 1.0))
-    grass_mat = StandardMaterial3D.new()
-    grass_mat.albedo_texture = ImageTexture.create_from_image(gimg)
-    grass_mat.uv1_scale = Vector3(140, 140, 1)
-    grass_mat.roughness = 0.95
-
-    line_mat = StandardMaterial3D.new()
-    line_mat.albedo_color = Color(0.95, 0.82, 0.18)
+    var props = WorldPropsClass.new()
+    props.pbr = pbr
+    add_child(props)
+    props.build_all()
 
 func _build_terrain() -> void:
     var sb := StaticBody3D.new()
@@ -46,153 +21,108 @@ func _build_terrain() -> void:
     cs.shape = bs
     cs.position = Vector3(0, -1.0, 0)
     sb.add_child(cs)
-
     var mi := MeshInstance3D.new()
     var pm := PlaneMesh.new()
     pm.size = Vector2(1600, 1600)
-    pm.material = grass_mat
+    pm.material = pbr.grass
     mi.mesh = pm
     sb.add_child(mi)
     add_child(sb)
 
-func _add_road_strip(pos: Vector3, size: Vector3, rot_deg: Vector3 = Vector3.ZERO, add_lines: bool = true) -> void:
+func _add_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
+    var mi := MeshInstance3D.new()
+    var bm := BoxMesh.new()
+    bm.size = sz
+    bm.material = mat
+    mi.mesh = bm
+    mi.position = pos
+    mi.rotation_degrees = rot
+    parent.add_child(mi)
+
+func _add_road_strip(pos: Vector3, size: Vector3, rot_deg: Vector3 = Vector3.ZERO, add_curbs: bool = true) -> void:
     var sb := StaticBody3D.new()
     sb.position = pos
     sb.rotation_degrees = rot_deg
-
     var cs := CollisionShape3D.new()
     var bs := BoxShape3D.new()
     bs.size = size
     cs.shape = bs
     sb.add_child(cs)
+    _add_box(sb, size, Vector3.ZERO, pbr.asphalt)
 
-    var mi := MeshInstance3D.new()
-    var bm := BoxMesh.new()
-    bm.size = size
-    bm.material = asphalt_mat
-    mi.mesh = bm
-    sb.add_child(mi)
+    var top_y := size.y * 0.5 + 0.018
+    if add_curbs:
+        # Crisp white outer edge lines + raised concrete curbs & gravel shoulders
+        for sx in [-size.x * 0.5 + 0.5, size.x * 0.5 - 0.5]:
+            _add_box(sb, Vector3(0.24, 0.02, size.z), Vector3(sx, top_y, 0), pbr.line_white)
+        for sx in [-size.x * 0.5 - 0.9, size.x * 0.5 + 0.9]:
+            _add_box(sb, Vector3(1.8, 0.22, size.z), Vector3(sx, size.y * 0.5 + 0.06, 0), pbr.curb)
+            _add_box(sb, Vector3(1.4, 0.06, size.z), Vector3(sx + signf(sx) * 1.6, 0.0, 0), pbr.gravel)
 
-    if add_lines:
-        var dashes := int(size.z / 16.0)
-        for i in range(dashes):
-            var d := MeshInstance3D.new()
-            var db := BoxMesh.new()
-            db.size = Vector3(0.32, 0.03, 6.0)
-            db.material = line_mat
-            d.mesh = db
-            d.position = Vector3(0, size.y * 0.5 + 0.01, -size.z * 0.5 + 8.0 + i * 16.0)
-            sb.add_child(d)
+    # Non-flickering Yellow Center Dashes via MultiMesh
+    var dashes := int(size.z / 16.0)
+    if dashes > 0:
+        var mm := MultiMesh.new()
+        mm.transform_format = MultiMesh.TRANSFORM_3D
+        var dm := BoxMesh.new()
+        dm.size = Vector3(0.28, 0.025, 5.5)
+        mm.mesh = dm
+        mm.instance_count = dashes
+        for i in dashes:
+            mm.set_instance_transform(i, Transform3D(Basis(), Vector3(0, top_y + 0.004, -size.z * 0.5 + 8.0 + i * 16.0)))
+        var mmi := MultiMeshInstance3D.new()
+        mmi.multimesh = mm
+        mmi.material_override = pbr.line_yellow
+        sb.add_child(mmi)
     add_child(sb)
 
 func _build_highways() -> void:
-    # Central 4-Lane Boulevard (1000m long!)
     _add_road_strip(Vector3(0, 0.02, 0), Vector3(22, 0.12, 1020))
-    # Outer 1000m x 1000m Express Highway Loop
     _add_road_strip(Vector3(-480, 0.02, 0), Vector3(22, 0.12, 982))
     _add_road_strip(Vector3(480, 0.02, 0), Vector3(22, 0.12, 982))
-    _add_road_strip(Vector3(0, 0.03, 480), Vector3(22, 0.12, 982), Vector3(0, 90, 0))
-    _add_road_strip(Vector3(0, 0.03, -480), Vector3(22, 0.12, 982), Vector3(0, 90, 0))
-    # Cross East-West Avenue
-    _add_road_strip(Vector3(0, 0.025, 0), Vector3(18, 0.12, 960), Vector3(0, 90, 0))
+    _add_road_strip(Vector3(0, 0.035, 480), Vector3(22, 0.12, 982), Vector3(0, 90, 0))
+    _add_road_strip(Vector3(0, 0.035, -480), Vector3(22, 0.12, 982), Vector3(0, 90, 0))
+    _add_road_strip(Vector3(0, 0.028, 0), Vector3(18, 0.12, 960), Vector3(0, 90, 0), false)
+    # Zebra Crosswalk Strips at Main Intersection
+    for zp in [-12.5, 12.5]:
+        for x_s in range(-8, 9, 2):
+            _add_box(self, Vector3(0.9, 0.02, 3.2), Vector3(float(x_s), 0.10, zp), pbr.line_white)
 
 func _build_flyover() -> void:
-    # Smooth 7-deg Flyover Bridge for Hill-Hold & Jump Testing (at z = 140..300)
     _add_road_strip(Vector3(0, 2.35, 160), Vector3(14, 0.4, 42), Vector3(-6.8, 0, 0), false)
-    _add_road_strip(Vector3(0, 4.7, 220), Vector3(14, 0.4, 82), Vector3.ZERO, true)
+    _add_road_strip(Vector3(0, 4.70, 220), Vector3(14, 0.4, 82), Vector3.ZERO, false)
     _add_road_strip(Vector3(0, 2.35, 280), Vector3(14, 0.4, 42), Vector3(6.8, 0, 0), false)
-
-func _add_cone(pos: Vector3) -> void:
-    var sb := StaticBody3D.new()
-    sb.position = pos
-    var cs := CollisionShape3D.new()
-    var cy := CylinderShape3D.new()
-    cy.radius = 0.35
-    cy.height = 0.85
-    cs.shape = cy
-    sb.add_child(cs)
-    var mi := MeshInstance3D.new()
-    var cm := CylinderMesh.new()
-    cm.top_radius = 0.08
-    cm.bottom_radius = 0.34
-    cm.height = 0.85
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(1.0, 0.36, 0.04)
-    cm.material = mat
-    mi.mesh = cm
-    sb.add_child(mi)
-    add_child(sb)
+    # Concrete Bridge Support Pillars
+    for pz in [182.0, 220.0, 258.0]:
+        for px in [-5.5, 5.5]:
+            _add_box(self, Vector3(1.1, 4.6, 1.1), Vector3(px, 2.3, pz), pbr.concrete)
 
 func _build_academy_zone() -> void:
-    # Academy Tarmac Pad next to spawn
     _add_road_strip(Vector3(-42, 0.02, 20), Vector3(54, 0.1, 130), Vector3.ZERO, false)
-    # Slalom Cones
+    var cone_m := StandardMaterial3D.new()
+    cone_m.albedo_color = Color(0.98, 0.34, 0.04)
+    cone_m.roughness = 0.45
+    var mm := MultiMesh.new()
+    mm.transform_format = MultiMesh.TRANSFORM_3D
+    var cm := CylinderMesh.new()
+    cm.top_radius = 0.07
+    cm.bottom_radius = 0.32
+    cm.height = 0.82
+    mm.mesh = cm
+    var pts: Array[Vector3] = []
     for i in range(9):
-        _add_cone(Vector3(-42 + (-3.5 if i % 2 == 0 else 3.5), 0.43, -30 + i * 12))
-    # Parallel Parking Bay
-    var bay_mat := StandardMaterial3D.new()
-    bay_mat.albedo_color = Color(0.1, 0.9, 0.5)
-    for z_off in [-4.5, 4.5]:
-        var bar := MeshInstance3D.new()
-        var bm := BoxMesh.new()
-        bm.size = Vector3(3.2, 0.04, 0.22)
-        bm.material = bay_mat
-        bar.mesh = bm
-        bar.position = Vector3(-22, 0.09, 25 + z_off)
-        add_child(bar)
+        pts.append(Vector3(-42 + (-3.5 if i % 2 == 0 else 3.5), 0.45, -30 + i * 12))
     for cx in [-23.6, -20.4]:
-        _add_cone(Vector3(cx, 0.43, 20.5))
-        _add_cone(Vector3(cx, 0.43, 29.5))
-
-func _build_city_props() -> void:
-    var rng := RandomNumberGenerator.new()
-    rng.seed = 101
-    var bldg_colors := [Color(0.26, 0.30, 0.38), Color(0.35, 0.32, 0.30), Color(0.22, 0.28, 0.36), Color(0.38, 0.38, 0.42)]
-    for i in range(44):
-        var side := -1.0 if i % 2 == 0 else 1.0
-        var bx := side * rng.randf_range(34.0, 95.0)
-        var bz := -400.0 + i * 19.0
-        if abs(bx) < 75.0 and bz > -55.0 and bz < 95.0:
-            continue
-        var h := rng.randf_range(12.0, 42.0)
-        var w := rng.randf_range(12.0, 22.0)
-        var d := rng.randf_range(12.0, 22.0)
-        var sb := StaticBody3D.new()
-        sb.position = Vector3(bx, h * 0.5, bz)
-        var cs := CollisionShape3D.new()
-        var bs := BoxShape3D.new()
-        bs.size = Vector3(w, h, d)
-        cs.shape = bs
-        sb.add_child(cs)
-        var mi := MeshInstance3D.new()
-        var bm := BoxMesh.new()
-        bm.size = Vector3(w, h, d)
-        var mat := StandardMaterial3D.new()
-        mat.albedo_color = bldg_colors[i % bldg_colors.size()]
-        bm.material = mat
-        mi.mesh = bm
-        sb.add_child(mi)
-        add_child(sb)
-
-    var tree_mat := StandardMaterial3D.new()
-    tree_mat.albedo_color = Color(0.10, 0.42, 0.14)
-    var trunk_mat := StandardMaterial3D.new()
-    trunk_mat.albedo_color = Color(0.36, 0.22, 0.12)
-    for i in range(-360, 380, 40):
-        for sx in [-14.0, 14.0]:
-            var tr := MeshInstance3D.new()
-            var tm := CylinderMesh.new()
-            tm.top_radius = 0.22
-            tm.bottom_radius = 0.30
-            tm.height = 3.2
-            tm.material = trunk_mat
-            tr.mesh = tm
-            tr.position = Vector3(sx, 1.6, i)
-            add_child(tr)
-            var lf := MeshInstance3D.new()
-            var lm := SphereMesh.new()
-            lm.radius = 1.9
-            lm.material = tree_mat
-            lf.mesh = lm
-            lf.position = Vector3(sx, 4.0, i)
-            add_child(lf)
+        pts.append(Vector3(cx, 0.45, 20.5))
+        pts.append(Vector3(cx, 0.45, 29.5))
+    mm.instance_count = pts.size()
+    for i in pts.size():
+        mm.set_instance_transform(i, Transform3D(Basis(), pts[i]))
+    var mmi := MultiMeshInstance3D.new()
+    mmi.multimesh = mm
+    mmi.material_override = cone_m
+    add_child(mmi)
+    var bay_m := StandardMaterial3D.new()
+    bay_m.albedo_color = Color(0.15, 0.82, 0.48)
+    for z_off in [-4.5, 4.5]:
+        _add_box(self, Vector3(3.2, 0.03, 0.22), Vector3(-22, 0.09, 25 + z_off), bay_m)
