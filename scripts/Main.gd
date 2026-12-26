@@ -11,9 +11,9 @@ var active_veh
 var is_bike: bool = false
 var cam: Camera3D
 var hud_lbl: Label
-var touches := {}
-var btn_rects := {}
-var btn_panels := {}
+var touches: Dictionary = {}
+var btn_rects: Dictionary = {}
+var btn_panels: Dictionary = {}
 var mode_btn: Button
 var cam_btn: Button
 var veh_btn: Button
@@ -75,7 +75,7 @@ func _switch_vehicle() -> void:
     veh_btn.text = "VEH: BIKE" if is_bike else "VEH: CAR"
 
 func _setup_hud() -> void:
-    var cl := CanvasLayer.new(); add_child(cl); var vp := get_viewport().get_visible_rect().size
+    var cl := CanvasLayer.new(); add_child(cl); var vp: Vector2 = get_viewport().get_visible_rect().size
     sb_normal = _make_style(Color(0.05, 0.07, 0.11, 0.76), Color(0.32, 0.65, 0.90, 0.42), 2, 12)
     sb_pressed = _make_style(Color(0.12, 0.28, 0.44, 0.88), Color(0.45, 0.88, 1.0, 0.85), 2, 12)
     var top_bar := Panel.new(); top_bar.position = Vector2(22, 14); top_bar.size = Vector2(540, 46)
@@ -111,7 +111,7 @@ func _setup_hud() -> void:
         "horn": Rect2(24, 120, 86, 42), "hb": Rect2(vp.x - 442, vp.y - 138, 100, 100),
         "brake": Rect2(vp.x - 324, vp.y - 154, 124, 118), "gas": Rect2(vp.x - 180, vp.y - 188, 140, 152),
     }
-    for k in btn_rects:
+    for k in btn_rects.keys():
         var r: Rect2 = btn_rects[k]
         var p := Panel.new(); p.position = r.position; p.size = r.size; p.mouse_filter = Control.MOUSE_FILTER_IGNORE
         p.add_theme_stylebox_override("panel", sb_normal)
@@ -128,7 +128,7 @@ func _input(event: InputEvent) -> void:
 
 func _btn_held(key: String) -> bool:
     var r: Rect2 = btn_rects[key]
-    for p in touches.values():
+    for p: Vector2 in touches.values():
         if r.has_point(p): return true
     return false
 
@@ -140,25 +140,26 @@ func _physics_process(delta: float) -> void:
     var hb_h: bool = Input.is_key_pressed(KEY_SPACE) or _btn_held("hb")
     var hrn_h: bool = Input.is_key_pressed(KEY_H) or _btn_held("horn")
     if not is_bike: car.horn_on = hrn_h
-    for k in btn_panels:
-        var act := (k == "left" and l_h) or (k == "right" and r_h) or (k == "gas" and g_h) or (k == "brake" and b_h) or (k == "hb" and hb_h) or (k == "horn" and hrn_h)
-        btn_panels[k].add_theme_stylebox_override("panel", sb_pressed if act else sb_normal)
-    var steer := (1.0 if l_h else 0.0) - (1.0 if r_h else 0.0)
+    for k in btn_panels.keys():
+        var act: bool = (k == "left" and l_h) or (k == "right" and r_h) or (k == "gas" and g_h) or (k == "brake" and b_h) or (k == "hb" and hb_h) or (k == "horn" and hrn_h)
+        var pnl: Panel = btn_panels[k]
+        pnl.add_theme_stylebox_override("panel", sb_pressed if act else sb_normal)
+    var steer: float = (1.0 if l_h else 0.0) - (1.0 if r_h else 0.0)
     var kmh: float = active_veh.drive_step(delta, steer, 1.0 if g_h else 0.0, 1.0 if b_h else 0.0, hb_h)
-    var g_txt := "R" if active_veh.gear == -1 else ("N" if active_veh.gear == 0 else str(active_veh.gear))
+    var g_txt: String = "R" if active_veh.gear == -1 else ("N" if active_veh.gear == 0 else str(active_veh.gear))
     mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
     hud_lbl.text = "APEXDRIVE 3D  |  %d KM/H  |  G:%s  |  %d RPM" % [int(kmh), g_txt, int(active_veh.rpm)]
     if active_veh.cam_mode == 2:
         var up_v: Vector3 = bike.body_root.global_transform.basis.y if is_bike else active_veh.global_transform.basis.y
-        var off := Vector3(0.0, 1.18, 0.05) if is_bike else Vector3(0.38, 1.11, -0.08)
-        var aim := Vector3(0.0, 1.02, 16.0) if is_bike else Vector3(0.32, 0.96, 14.0)
+        var off := Vector3(0.0, 1.18, 0.05) if is_bike else Vector3(0.38, 1.12, -0.06)
+        var aim := Vector3(0.0, 1.02, 16.0) if is_bike else Vector3(0.30, 0.99, 14.0)
         cam.global_position = active_veh.to_global(off); cam.look_at(active_veh.to_global(aim), up_v); cam.fov = 80.0
     elif active_veh.cam_mode == 1:
-        cam.global_position = active_veh.to_global(Vector3(0.0, 1.14, 0.85))
-        cam.look_at(active_veh.to_global(Vector3(0.0, 0.98, 22.0)), Vector3.UP)
-        cam.fov = lerpf(72.0, 82.0, clampf(kmh / 140.0, 0.0, 1.0))
+        cam.global_position = active_veh.to_global(Vector3(0.0, 1.14, 0.92))
+        cam.look_at(active_veh.to_global(Vector3(0.0, 1.01, 22.0)), Vector3.UP)
+        cam.fov = lerpf(74.0, 84.0, clampf(kmh / 140.0, 0.0, 1.0))
     else:
-        var d_back := 4.4 if is_bike else 6.8; var d_up := 1.9 if is_bike else 2.55
+        var d_back: float = 4.4 if is_bike else 6.8; var d_up: float = 1.9 if is_bike else 2.55
         var pivot: Vector3 = active_veh.global_position + Vector3(0, 1.35, 0)
         var desired: Vector3 = active_veh.global_position - active_veh.global_transform.basis.z * d_back + Vector3(0, d_up, 0)
         var excl: Array[RID] = [active_veh.get_rid()]
