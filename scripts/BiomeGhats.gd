@@ -29,7 +29,7 @@ static func build(parent: Node3D, cx: int, cz: int, pbr, bm, props_helper) -> vo
         var lx: float = sin(t * TAU) * 42.0 * sin(t * PI)
         var ly: float = 0.12 + 4.5 * sin(t * PI) * sin(t * PI)
         r_rows.append([Vector3(ox + lx + 5.5, ly, oz + lz), Vector3(ox + lx, ly, oz + lz), Vector3(ox + lx - 5.5, ly, oz + lz)])
-    var rmesh: ArrayMesh = MeshBuilderClass.loft_grid(r_rows, false)
+    var rmesh: ArrayMesh = MeshBuilderClass.loft_grid(r_rows, true)
     var rsb := StaticBody3D.new(); var rcs := CollisionShape3D.new(); var rcol := ConcavePolygonShape3D.new()
     rcol.set_faces(rmesh.get_faces()); rcs.shape = rcol; rsb.add_child(rcs)
     var rmi := MeshInstance3D.new(); rmi.mesh = rmesh

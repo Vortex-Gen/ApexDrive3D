@@ -18,12 +18,13 @@ static func build(parent: Node3D, pbr, bm, props_helper) -> void:
         var z: float = 120.0 + float(i) * 5.0
         var y: float = _bridge_y(z)
         rows.append([Vector3(7.0, y, z), Vector3(0.0, y, z), Vector3(-7.0, y, z)])
-    var deck_m: ArrayMesh = MeshBuilderClass.loft_grid(rows, false)
+    var deck_m: ArrayMesh = MeshBuilderClass.loft_grid(rows, true)
     var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var col := ConcavePolygonShape3D.new()
     col.set_faces(deck_m.get_faces()); cs.shape = col; sb.add_child(cs)
     var mi := MeshInstance3D.new(); mi.mesh = deck_m; mi.material_override = pbr.asphalt_mat; sb.add_child(mi); parent.add_child(sb)
     for pz in [160.0, 180.0, 200.0]:
         for px in [-5.5, 5.5]: props_helper.add_box(parent, Vector3(1.1, _bridge_y(pz), 1.1), Vector3(px, _bridge_y(pz) * 0.5, pz), pbr.concrete)
+    props_helper.add_road(parent, Vector3(0, 0, 245), Vector3(16, 0.12, 10), [])
 
     # Academy West Compound (x = -125..-22, z = -125..-22 and 22..145)
     props_helper.add_road(parent, Vector3(-74, 0, -76), Vector3(96, 0.12, 100), [])

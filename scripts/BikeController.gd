@@ -12,6 +12,7 @@ var bv
 var front_wheel: VehicleWheel3D
 var rear_wheel: VehicleWheel3D
 var f_knuckle: Node3D
+var r_knuckle: Node3D
 var spec_id: String = "SBK"
 var spec: Dictionary = SpecClass.get_bike("SBK")
 var cam_mode: int = 0
@@ -49,8 +50,6 @@ func _ready() -> void:
 	cs.position = Vector3(0, 0.58, 0)
 	add_child(cs)
 	bv = BikeVisualsClass.new(pbr_ref)
-	vis = bv.build_bike(self, spec.get("model", "superbike"))
-	body_root = vis["body_root"]
 	_build_wheels()
 	car_audio = BikeAudioClass.new()
 	add_child(car_audio)
@@ -63,6 +62,20 @@ func apply_spec(id: String) -> void:
 	max_rpm = float(spec["max_rpm"])
 	vehicle_class = spec["name"]
 	bv.paint_mat.albedo_color = spec["col"]
+	if vis.has("w_aos"):
+		for ao in vis["w_aos"]:
+			if is_instance_valid(ao): ao.queue_free()
+	if is_instance_valid(body_root): body_root.queue_free()
+	if is_instance_valid(f_knuckle): f_knuckle.queue_free()
+	if is_instance_valid(r_knuckle): r_knuckle.queue_free()
+	for ch in front_wheel.get_children(): ch.queue_free()
+	for ch in rear_wheel.get_children(): ch.queue_free()
+	vis = bv.build_bike(self, str(spec.get("model", "superbike")))
+	body_root = vis["body_root"]
+	f_knuckle = bv.attach_bike_wheel(front_wheel, self, front_wheel.position)
+	r_knuckle = bv.attach_bike_wheel(rear_wheel, self, rear_wheel.position)
+	vis["head_l"].light_energy = 0.0 if light_mode == 0 else (2.4 if light_mode == 1 else 4.6)
+	vis["head_l"].spot_range = 38.0 if light_mode == 1 else 60.0
 	car_audio.thumper_mode = bool(spec.get("thump", false))
 	front_wheel.suspension_stiffness = float(spec["susp"])
 	rear_wheel.suspension_stiffness = float(spec["susp"])
@@ -76,12 +89,9 @@ func _build_wheels() -> void:
 		w.use_as_steering = sp[2]; w.use_as_traction = not sp[2]
 		w.wheel_radius = 0.33; w.wheel_rest_length = 0.22; w.suspension_travel = 0.18
 		w.suspension_max_force = 3500.0; w.damping_compression = 2.6; w.damping_relaxation = 3.4; w.wheel_roll_influence = 0.05
-		var kn: Node3D = bv.attach_bike_wheel(w, self, sp[1])
 		add_child(w)
-		if sp[2]:
-			front_wheel = w; f_knuckle = kn
-		else:
-			rear_wheel = w
+		if sp[2]: front_wheel = w
+		else: rear_wheel = w
 func _solve_arm(sh: Node3D, tgt: Vector3, ua: MeshInstance3D, fa: MeshInstance3D, hint_local: Vector3) -> void:
 	var sp: Vector3 = sh.global_position
 	var mid: Vector3 = (sp + tgt) * 0.5 + (body_root.global_transform.basis * hint_local)

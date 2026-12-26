@@ -148,8 +148,9 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
     _shift_anim_t = maxf(0.0, _shift_anim_t - delta)
     rpm = move_toward(rpm, target_rpm, delta * 4600.0)
 
-    for rw in rear_wheels:
-        rw.wheel_friction_slip = 1.15 if handbrake else (float(spec["grip"]) - 0.2) * surface_grip_mult
+    for i in wheels.size():
+        var is_r: bool = i >= 2
+        wheels[i].wheel_friction_slip = 1.15 if (handbrake and is_r) else (float(spec["grip"]) + (-0.2 if is_r else 0.3)) * surface_grip_mult
     _abs_t += delta * 24.0
     abs_active = false
     if handbrake:

@@ -3,7 +3,7 @@ extends Panel
 var lbl: Label; var world_ref; var _t: float = 0.0
 
 func _ready() -> void:
-    size = Vector2(280, 96); position = Vector2(22, 168); visible = false
+    size = Vector2(280, 96); position = Vector2(182, 134); visible = false
     var s := StyleBoxFlat.new(); s.bg_color = Color(0.04, 0.06, 0.10, 0.84); s.border_color = Color(0.2, 0.95, 0.55, 0.65)
     s.set_border_width_all(2); s.set_corner_radius_all(10); add_theme_stylebox_override("panel", s)
     lbl = Label.new(); lbl.position = Vector2(12, 8); lbl.add_theme_font_size_override("font_size", 14); add_child(lbl)
