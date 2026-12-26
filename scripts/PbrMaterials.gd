@@ -25,7 +25,7 @@ func _solid_img(w: int, h: int, col: Color) -> Image:
 
 func _build_terrain_mats() -> void:
     var a_base := _noise_img(512, 0.35, 3, 42); var a_alb: Image = a_base.duplicate() as Image
-    a_alb.adjust_bcs(0.24, 1.4, 0.0)
+    a_alb.adjust_bcs(0.18, 1.15, 0.0)
     for x0 in [78, 152, 326, 400]:
         a_alb.blend_rect(_solid_img(36, 512, Color(0.07, 0.075, 0.085, 0.36)), Rect2i(0, 0, 36, 512), Vector2i(x0, 0))
     a_alb.generate_mipmaps()
@@ -34,7 +34,7 @@ func _build_terrain_mats() -> void:
     asphalt_mat.set_shader_parameter("normal_tex", _norm_tex(a_base, 1.8)); asphalt_mat.set_shader_parameter("uv_scale", Vector2(1.0, 10.0))
     var g_base := _noise_img(512, 0.05, 4, 88); var g_alb: Image = g_base.duplicate() as Image
     g_alb.adjust_bcs(0.40, 1.25, 1.0); g_alb.generate_mipmaps()
-    grass = StandardMaterial3D.new(); grass.albedo_color = Color(0.24, 0.44, 0.18); grass.albedo_texture = ImageTexture.create_from_image(g_alb)
+    grass = StandardMaterial3D.new(); grass.albedo_color = Color(0.28, 0.50, 0.20); grass.albedo_texture = ImageTexture.create_from_image(g_alb)
     grass.normal_enabled = true; grass.normal_texture = _norm_tex(g_base, 1.3); grass.normal_enabled = false; grass.roughness = 0.96; grass.uv1_scale = Vector3(36, 36, 1)
     var gr := _noise_img(256, 0.18, 3, 19); gr.generate_mipmaps()
     gravel = StandardMaterial3D.new(); gravel.albedo_color = Color(0.44, 0.41, 0.37); gravel.albedo_texture = ImageTexture.create_from_image(gr)

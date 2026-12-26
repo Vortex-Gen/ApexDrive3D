@@ -104,8 +104,8 @@ func step(delta: float, veh, kmh: float) -> String:
 func add_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
 	var mi := MeshInstance3D.new(); var bm_x := BoxMesh.new(); bm_x.size = sz; bm_x.material = mat
 	mi.mesh = bm_x; mi.position = pos; mi.rotation_degrees = rot
-    if sz.x > 16.0 or sz.z > 40.0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    parent.add_child(mi)
+	if sz.x > 16.0 or sz.z > 40.0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
 
 func add_solid_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
 	var sb := StaticBody3D.new(); sb.position = pos; sb.rotation_degrees = rot

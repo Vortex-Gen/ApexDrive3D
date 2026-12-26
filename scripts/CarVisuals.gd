@@ -58,7 +58,7 @@ func build_sedan(car: Node3D, model_key: String = "sedan") -> Dictionary:
     var root := Node3D.new(); root.name = "BodyRoot"; car.add_child(root)
     var glb_ext := AssetLoaderClass.instantiate_model("cars", model_key, 180.0, false)
     if glb_ext != null:
-        glb_ext.scale = Vector3(1.18, 1.18, 1.18); root.add_child(glb_ext)
+        _fit_glb(glb_ext); root.add_child(glb_ext)
     else:
         _part(root, MeshBuilderClass.build_hood_mesh(), Vector3.ZERO, pbr.car_paint)
         _part(root, MeshBuilderClass.build_roof_trunk_mesh(), Vector3.ZERO, pbr.car_paint)
@@ -90,7 +90,9 @@ func build_sedan(car: Node3D, model_key: String = "sedan") -> Dictionary:
             _part(root, QuadMesh.new(), Vector3(sx * 1.08, 0.84, 0.50), mirror_glass_mat, Vector3(0, 180, 0), true).scale = Vector3(0.18, 0.07, 1.0)
             _box(root, Vector3(0.02, 0.02, 0.14), Vector3(sx * 1.12, 0.60, 0.06), pbr.brushed_alum)
             _box(root, Vector3(0.02, 0.02, 0.14), Vector3(sx * 1.12, 0.60, -0.72), pbr.brushed_alum)
-    return _build_cockpit_and_ik(car, root)
+    var res: Dictionary = _build_cockpit_and_ik(car, root)
+    res["ext_glb"] = glb_ext
+    return res
 func _build_cockpit_and_ik(car: Node3D, root: Node3D) -> Dictionary:
     var wp_l := Node3D.new(); wp_l.position = Vector3(0.46, 0.86, 0.94); wp_l.rotation_degrees = Vector3(-54, 0, 0); root.add_child(wp_l)
     _box(wp_l, Vector3(0.56, 0.022, 0.025), Vector3(-0.26, 0, 0), trim_mat, Vector3.ZERO, true)
@@ -168,7 +170,7 @@ func _build_cockpit_and_ik(car: Node3D, root: Node3D) -> Dictionary:
     var ua_r := _part(root, ua_mesh, Vector3.ZERO, jacket, Vector3.ZERO, true)
     var fa_r := _part(root, fa_mesh, Vector3.ZERO, jacket, Vector3.ZERO, true)
     var r_hand_vis := _cap(root, 0.032, 0.09, Vector3.ZERO, skin, Vector3.ZERO, true)
-    var res: Dictionary = _finalize_ao_and_fx(car, root, {"body_root": root, "ext_glb": glb_ext, "steer_wheel": sw, "cluster_vp": cvp, "cluster_ui": cui, "gear_piv": gear_piv, "gear_knob": gear_knob, "hb_piv": hb_piv, "ped_b": ped_b, "ped_g": ped_g, "driver_head": head, "torso": torso, "sh_l": sh_l, "sh_r": sh_r, "hand_l": hand_l, "hand_r": hand_r, "ua_l": ua_l, "fa_l": fa_l, "ua_r": ua_r, "fa_r": fa_r, "r_hand_vis": r_hand_vis, "wp_l": wp_l, "wp_r": wp_r, "mirror_vp": mvp, "mirror_cam": mcam, "mir_mat": mir_mat, "head_l": hl, "head_r": hr, "brake_mat": brake_mat, "rev_mat": rev_mat, "ind_l_mat": ind_l_mat, "ind_r_mat": ind_r_mat})
+    return _finalize_ao_and_fx(car, root, {"body_root": root, "steer_wheel": sw, "cluster_vp": cvp, "cluster_ui": cui, "gear_piv": gear_piv, "gear_knob": gear_knob, "hb_piv": hb_piv, "ped_b": ped_b, "ped_g": ped_g, "driver_head": head, "torso": torso, "sh_l": sh_l, "sh_r": sh_r, "hand_l": hand_l, "hand_r": hand_r, "ua_l": ua_l, "fa_l": fa_l, "ua_r": ua_r, "fa_r": fa_r, "r_hand_vis": r_hand_vis, "wp_l": wp_l, "wp_r": wp_r, "mirror_vp": mvp, "mirror_cam": mcam, "mir_mat": mir_mat, "head_l": hl, "head_r": hr, "brake_mat": brake_mat, "rev_mat": rev_mat, "ind_l_mat": ind_l_mat, "ind_r_mat": ind_r_mat})
 func _finalize_ao_and_fx(car: Node3D, root: Node3D, d: Dictionary) -> Dictionary:
     var sh_img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
     for y in 64:
@@ -203,3 +205,20 @@ func attach_wheel_visual(w: Node3D, car: Node3D, pos: Vector3) -> Node3D:
     var kn := Node3D.new(); kn.position = pos; car.add_child(kn)
     _cap(kn, 0.035, 0.11, Vector3(0.06 * signf(pos.x), 0.06, -0.12), brake_mat, Vector3(45, 0, 0), true)
     return kn
+
+func _fit_glb(glb: Node3D) -> void:
+    var mn := Vector3(1e9, 1e9, 1e9); var mx := Vector3(-1e9, -1e9, -1e9); var ok := false
+    var st: Array = [glb]
+    while not st.is_empty():
+        var n: Node = st.pop_back()
+        if n is MeshInstance3D and n.mesh != null:
+            var ab: AABB = n.mesh.get_aabb()
+            mn = mn.min(ab.position); mx = mx.max(ab.position + ab.size); ok = true
+        for ch in n.get_children(): st.append(ch)
+    if not ok: return
+    var sz: Vector3 = mx - mn; var ml: float = maxf(sz.x, sz.z)
+    if ml > 0.01:
+        var sc: float = 4.35 / ml
+        glb.scale = Vector3(sc, sc, sc)
+        if sz.x > sz.z: glb.rotation_degrees.y = 90.0
+        glb.position.y = -mn.y * sc + 0.04
