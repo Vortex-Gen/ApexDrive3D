@@ -1,7 +1,7 @@
 extends Node3D
 
 const PbrClass = preload("res://scripts/PbrMaterials.gd")
-const WorldClass = preload("res://scripts/WorldBuilder.gd")
+const WorldClass = preload("res://scripts/WorldStreamer.gd")
 const CarClass = preload("res://scripts/CarController.gd")
 const BikeClass = preload("res://scripts/BikeController.gd")
 const EnvMgrClass = preload("res://scripts/EnvironmentManager.gd")
@@ -12,7 +12,7 @@ const SkidClass = preload("res://scripts/SkidMarkPool.gd")
 const CAR_IDS := ["SEDAN", "HATCH", "SUV", "SUPER"]
 const BIKE_IDS := ["SBK", "NAKED", "CAFE", "125CC"]
 
-var car; var bike; var active_veh; var is_bike: bool = false; var env_mgr
+var world_stream; var car; var bike; var active_veh; var is_bike: bool = false; var env_mgr
 var sig_mgr; var hum_sys; var traffic_ai; var skid_pool
 var car_idx: int = 0; var bike_idx: int = 0
 var cam: Camera3D; var sun: DirectionalLight3D; var world_env: WorldEnvironment
@@ -27,7 +27,7 @@ var _prev_vy: float = 0.0; var qual_idx: int = 1
 
 func _ready() -> void:
     pbr = PbrClass.new(); _setup_sky()
-    var w = WorldClass.new(); w.pbr = pbr; add_child(w)
+    var w = WorldClass.new(); w.pbr = pbr; add_child(w); world_stream = w
     car = CarClass.new(); car.pbr_ref = pbr; car.position = Vector3(-4.8, 1.1, -48); add_child(car)
     bike = BikeClass.new(); bike.pbr_ref = pbr; bike.position = Vector3(5, 1.1, -48); bike.freeze = true; bike.visible = false; add_child(bike)
     active_veh = car
@@ -145,6 +145,10 @@ func _physics_process(delta: float) -> void:
     mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
     hud_lbl.text = "%s | %d KMH | G:%s | %d RPM | %s" % [active_veh.vehicle_class.to_upper(), int(kmh), g_txt, int(active_veh.rpm), "LEAN %d°" % int(bike.lean_deg) if is_bike else "FUEL %d%%" % int(active_veh.fuel)]
     rpm_bar.value = active_veh.rpm; env_mgr.step(delta, qual_idx)
+    var wet_v: float = 0.92 if env_mgr.current_preset == 3 else 0.15
+    active_veh.surface_grip_mult = world_stream.get_surface_grip(active_veh.global_position, wet_v)
+    var ev_msg: String = world_stream.step(delta, active_veh, kmh)
+    if ev_msg != "": toast_lbl.text = ev_msg; toast_lbl.visible = true; toast_t = 2.0
     if sig_mgr.step(delta, active_veh.global_position, kmh): toast_lbl.text = "RED LIGHT VIOLATION!"; toast_lbl.visible = true; toast_t = 2.5
     if toast_t > 0.0: toast_t -= delta; if toast_t <= 0.0: toast_lbl.visible = false
     hum_sys.step(delta, active_veh.global_position, kmh, hrn_h, qual_idx)

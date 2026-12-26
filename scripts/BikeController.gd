@@ -11,7 +11,7 @@ var cam_mode: int = 0; var auto_gear: bool = true; var gear: int = 1; var prev_g
 var rpm: float = 1200.0; var max_rpm: float = 13500.0; var speed_kmh: float = 0.0; var fuel: float = 100.0
 var lean_deg: float = 0.0; var light_mode: int = 0; var lights_on: bool = false
 var ind_left: bool = false; var ind_right: bool = false; var hazard_on: bool = false
-var wipers_on: bool = false; var horn_on: bool = false; var abs_active: bool = false; var slip_amount: float = 0.0; var vehicle_class: String = "BIKE"
+var wipers_on: bool = false; var horn_on: bool = false; var abs_active: bool = false; var slip_amount: float = 0.0; var vehicle_class: String = "BIKE"; var surface_grip_mult: float = 1.0
 var _ind_t: float = 0.0
 const GEAR_RATIOS := {1: 3.1, 2: 2.1, 3: 1.5, 4: 1.12, 5: 0.88}
 
@@ -26,7 +26,7 @@ func apply_spec(id: String) -> void:
 	spec_id = id; spec = SpecClass.get_bike(id); mass = float(spec["mass"]); max_rpm = float(spec["max_rpm"]); vehicle_class = spec["name"]
 	bv.paint_mat.albedo_color = spec["col"]; car_audio.thumper_mode = bool(spec.get("thump", false))
 	front_wheel.suspension_stiffness = float(spec["susp"]); rear_wheel.suspension_stiffness = float(spec["susp"])
-	front_wheel.wheel_friction_slip = float(spec["grip"]) + 0.2; rear_wheel.wheel_friction_slip = float(spec["grip"])
+	front_wheel.wheel_friction_slip = float(spec["grip"]) * surface_grip_mult + 0.2; rear_wheel.wheel_friction_slip = float(spec["grip"])
 
 func _build_wheels() -> void:
 	for sp in [["F", Vector3(0, 0.34, 0.78), true], ["R", Vector3(0, 0.34, -0.78), false]]:
@@ -73,7 +73,7 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	var ratio: float = float(GEAR_RATIOS.get(gear, 0.0))
 	if gear != prev_gear: prev_gear = gear; if car_audio: car_audio.play_shift()
 	rpm = move_toward(rpm, clampf(1200.0 + speed_kmh * 62.0 * maxf(0.7, ratio * 0.55) + gas * (max_rpm * 0.22), 1100.0, max_rpm), delta * 6000.0)
-	rear_wheel.wheel_friction_slip = 1.4 if handbrake else float(spec["grip"])
+	rear_wheel.wheel_friction_slip = 1.4 if handbrake else float(spec["grip"]) * surface_grip_mult
 	if handbrake: front_wheel.brake = 0.0; rear_wheel.brake = 14.0; engine_force = 0.0
 	elif brk > 0.1 and fwd_vel > 1.2 and gear >= 0: engine_force = 0.0; front_wheel.brake = 11.0 * brk; rear_wheel.brake = 5.0 * brk
 	elif gear == -1 and (brk > 0.1 or (not auto_gear and gas > 0.1)): front_wheel.brake = 0.0; rear_wheel.brake = 0.0; engine_force = -320.0 * (gas if not auto_gear else brk)

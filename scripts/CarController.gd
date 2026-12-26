@@ -11,7 +11,7 @@ var cam_mode: int = 0; var auto_gear: bool = true; var gear: int = 1; var prev_g
 var rpm: float = 900.0; var max_rpm: float = 7200.0; var speed_kmh: float = 0.0; var fuel: float = 100.0
 var light_mode: int = 0; var lights_on: bool = false; var ind_left: bool = false; var ind_right: bool = false
 var hazard_on: bool = false; var wipers_on: bool = false; var horn_on: bool = false
-var abs_active: bool = false; var slip_amount: float = 0.0; var vehicle_class: String = "SEDAN"; var night_dim: bool = false
+var abs_active: bool = false; var slip_amount: float = 0.0; var vehicle_class: String = "SEDAN"; var surface_grip_mult: float = 1.0; var night_dim: bool = false
 var _ind_t: float = 0.0; var _abs_t: float = 0.0; var _gas_s: float = 0.0; var _mir_t: float = 0.0; var _wiper_t: float = 0.0; var _shift_anim_t: float = 0.0
 var _prev_vel := Vector3.ZERO
 
@@ -78,7 +78,7 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
     if gear != prev_gear: rpm = maxf(1350.0, rpm * 0.72); prev_gear = gear; _shift_anim_t = 0.35; if car_audio: car_audio.play_shift()
     _shift_anim_t = maxf(0.0, _shift_anim_t - delta); rpm = move_toward(rpm, target_rpm, delta * 4600.0)
 
-    for rw in rear_wheels: rw.wheel_friction_slip = 1.15 if handbrake else float(spec["grip"]) - 0.2
+    for rw in rear_wheels: rw.wheel_friction_slip = 1.15 if handbrake else (float(spec["grip"]) - 0.2) * surface_grip_mult
     _abs_t += delta * 24.0; abs_active = false
     if handbrake: engine_force = 0.0; brake = 42.0
     elif brk > 0.1 and fwd_vel > 1.5 and gear >= 0: abs_active = speed_kmh > 25.0; engine_force = 0.0; brake = 40.0 * brk * (0.88 if (abs_active and int(_abs_t) % 2 == 0) else 1.0)
