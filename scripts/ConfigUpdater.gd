@@ -1,7 +1,7 @@
 extends Node
 
 signal update_found(ver: String, notes: String, url: String)
-const GUARD_VER_URL := "https://stellar-guard.syedmohammedali1412.workers.dev/version"
+const GUARD_VER_URL := "https://stellararenapromobile.syedmohammedali1412.workers.dev/version"
 const CURRENT_CODE := 1
 var _req: HTTPRequest
 

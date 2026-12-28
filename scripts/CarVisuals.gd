@@ -33,7 +33,7 @@ func _init(pbr_ref) -> void:
 	mirror_glass_mat = _std(Color(0.65, 0.78, 0.88), 0.95, 0.05)
 	var gim := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8); gim.fill(Color(0.04, 0.045, 0.055))
 	for y in range(0, 64, 8):
-		for x in range(0, 64, 8): gim.fill_rect(Rect2i(x + ((y / 8) % 2) * 4, y + 1, 5, 5), Color(0.14, 0.15, 0.18))
+		for x in range(0, 64, 8): gim.fill_rect(Rect2i(x + (floori(float(y) / 8.0) % 2) * 4, y + 1, 5, 5), Color(0.14, 0.15, 0.18))
 	gim.generate_mipmaps(); grille_mat = StandardMaterial3D.new(); grille_mat.albedo_texture = ImageTexture.create_from_image(gim); grille_mat.roughness = 0.65; grille_mat.uv1_scale = Vector3(5, 2, 1)
 	lens_mat = _emit(Color(0.95, 0.98, 1.0), Color(0.92, 0.96, 1.0), 1.8); drl_mat = _emit(Color(0.92, 0.98, 1.0), Color(0.85, 0.95, 1.0), 2.4)
 	brake_mat = _emit(Color(0.65, 0.04, 0.04), Color(1.0, 0.08, 0.06), 0.55); rev_mat = _emit(Color(0.85, 0.88, 0.92), Color(1.0, 1.0, 1.0), 0.0)

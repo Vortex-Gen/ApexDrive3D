@@ -21,13 +21,13 @@ var surface_grip_mult: float = 1.0; var night_dim: bool = false; var tune := {"s
 var _lcone; var _ind_t: float = 0.0; var _abs_t: float = 0.0; var _gas_s: float = 0.0; var _mir_t: float = 0.0
 var _wiper_t: float = 0.0; var _shift_anim_t: float = 0.0; var _prev_vel := Vector3.ZERO
 var _stalk_l: Node3D; var _stalk_r: Node3D; var _siren_root: Node3D; var _siren_r: StandardMaterial3D; var _siren_b: StandardMaterial3D; var _nos_pts: CPUParticles3D
-var _rev_hold_t: float = 0.0; var _hit_cd: float = 0.0
+var _hit_cd: float = 0.0
 
 const GEAR_RATIOS := {1: 3.40, 2: 2.25, 3: 1.56, 4: 1.15, 5: 0.88, 6: 0.70}
 const GEAR_ROT := {-1: Vector3(-16, 0, -14), 0: Vector3.ZERO, 1: Vector3(16, 0, 14), 2: Vector3(-16, 0, 14), 3: Vector3(16, 0, 0), 4: Vector3(-16, 0, 0), 5: Vector3(16, 0, -14), 6: Vector3(-16, 0, -14)}
 
 func _ready() -> void:
-	collision_layer = 2; collision_mask = 1 | 2
+	collision_layer = 2; collision_mask = 1 | 2; contact_monitor = true; max_contacts_reported = 4
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0.0, -0.38, 0.12)
 	var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(1.90, 0.72, 4.46)
 	cs.shape = bs; cs.position = Vector3(0, 0.56, 0); add_child(cs)
@@ -84,7 +84,7 @@ func _solve_arm(sh: Node3D, target_pos: Vector3, ua: MeshInstance3D, fa: MeshIns
 	if fa.global_position.distance_squared_to(target_pos) > 0.0001: fa.look_at(target_pos, global_transform.basis.y)
 
 func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake: bool) -> float:
-	speed_kmh = linear_velocity.length() * 3.6; var fwd_vel: float = linear_velocity.dot(global_transform.basis.z)
+	speed_kmh = linear_velocity.length() * 3.6
 	steering = move_toward(steering, steer_in * lerpf(0.50, 0.15, clampf(speed_kmh / 145.0, 0.0, 1.0)), delta * (3.2 if absf(steer_in) > 0.05 else 5.8))
 	vis["steer_wheel"].rotation.z = -steering * 2.4; vis["driver_head"].visible = (cam_mode != 2)
 	if vis.get("ext_glb") != null: vis["ext_glb"].visible = true
@@ -105,7 +105,6 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	else:
 		if gear <= 0: gear = 1
 		if auto_gear:
-			if false: pass
 			if speed_kmh > 32.0 and gear == 1: gear = 2
 			elif speed_kmh > 62.0 and gear == 2: gear = 3
 			elif speed_kmh > 96.0 and gear == 3: gear = 4
@@ -141,6 +140,9 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	elif can_drive and gear > 0 and speed_kmh < 7.0: engine_force = 460.0; brake = 0.0
 	else: engine_force = 0.0; brake = 1.0 if gear == 0 else 4.5 + ratio * 1.5
 	var accel_local := (linear_velocity - _prev_vel) / maxf(delta, 0.001); _prev_vel = linear_velocity
+	_hit_cd = maxf(0.0, _hit_cd - delta)
+	if _hit_cd <= 0.0 and accel_local.length() > 28.0 and get_contact_count() > 0:
+		_hit_cd = 0.28; impact_hit.emit(clampf((accel_local.length() - 28.0) / 55.0, 0.15, 1.0), to_global(Vector3(0, 0.5, 1.9)))
 	vis["body_root"].rotation.x = lerpf(vis["body_root"].rotation.x, clampf(-accel_local.dot(global_transform.basis.z) * 0.0022, -0.04, 0.04), clampf(delta * 8.0, 0.0, 1.0))
 	vis["body_root"].rotation.z = lerpf(vis["body_root"].rotation.z, clampf(steering * clampf(speed_kmh / 55.0, 0.0, 1.0) * 0.055, -0.045, 0.045), clampf(delta * 8.0, 0.0, 1.0))
 	_solve_arm(vis["sh_l"], vis["hand_l"].global_position, vis["ua_l"], vis["fa_l"], Vector3(0.08, -0.10, 0.0))
@@ -168,12 +170,13 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	pbr_ref.windshield_mat.set_shader_parameter("wipers_active", 1.0 if wipers_on else 0.0)
 	pbr_ref.windshield_mat.set_shader_parameter("wiper_phase", sin(_wiper_t) if wipers_on else -1.0)
 	var cvp: SubViewport = vis["cluster_vp"]; var mvp: SubViewport = vis["mirror_vp"]; _mir_t += delta
-	if cam_mode == 2:
-		cvp.render_target_update_mode = SubViewport.UPDATE_ONCE; var cui = vis["cluster_ui"]
+	if cam_mode == 2 and vis.get("ext_glb") == null:
+		if Engine.get_physics_frames() % 5 == 0: cvp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var cui = vis["cluster_ui"]
 		cui.kmh = int(speed_kmh); cui.rpm = rpm; cui.max_rpm = max_rpm; cui.gear_str = "R" if gear == -1 else ("N" if gear == 0 else str(gear))
 		cui.ind_l = show_l and blink_b; cui.ind_r = show_r and blink_b; cui.light_mode = light_mode; cui.abs_on = abs_active; cui.queue_redraw()
 		vis["mir_mat"].albedo_color = Color(0.55, 0.65, 0.85) if night_dim else Color.WHITE
-		if _mir_t >= 0.033:
+		if _mir_t >= 0.12:
 			_mir_t = 0.0; mvp.render_target_update_mode = SubViewport.UPDATE_ONCE
 			vis["mirror_cam"].global_position = to_global(Vector3(0.0, 1.38, -1.65)); vis["mirror_cam"].look_at(to_global(Vector3(0.0, 1.24, -30.0)), global_transform.basis.y)
 	else: mvp.render_target_update_mode = SubViewport.UPDATE_DISABLED; cvp.render_target_update_mode = SubViewport.UPDATE_DISABLED

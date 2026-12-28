@@ -47,7 +47,7 @@ for root, _, files in os.walk("."):
             try:
                 open(fp, "r", encoding="utf-8").read()
             except Exception:
-                warns.append("Non-UTF8 JSON (scheduled for Phase 4): " + fp)
+                errs.append("Invalid UTF-8 JSON: " + fp)
 
 vol_p = "shaders/atmosphere_vol.gdshader"
 if not os.path.exists(vol_p):
@@ -73,6 +73,16 @@ if gd_bin:
             errs.append("Godot headless: " + line)
 else:
     warns.append("godot binary not in PATH; skipped headless check")
+
+import json
+with open("localization/en.json", "r", encoding="utf-8") as f:
+    en_k = set(json.load(f).keys())
+for lc in ["hi", "ta", "te", "ur"]:
+    lp = "localization/%s.json" % lc
+    with open(lp, "r", encoding="utf-8") as f:
+        miss = en_k - set(json.load(f).keys())
+    if miss:
+        errs.append("Missing keys in %s: %s" % (lp, sorted(miss)))
 
 for w in warns:
     print("WARN:", w)

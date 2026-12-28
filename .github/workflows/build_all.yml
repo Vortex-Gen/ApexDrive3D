@@ -32,13 +32,14 @@ jobs:
           unzip -q /tmp/t.zip -d /tmp/tpl && mv /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${{ env.GODOT_DIR }}/
       - name: Validate GDScript Syntax & Import
         run: |
+          python3 verify_phase1.py
           /tmp/godot-bin/godot --headless --import --quit 2>&1 | tee /tmp/godot_chk.log
           if grep -qiE "Parse Error|SCRIPT ERROR" /tmp/godot_chk.log; then exit 1; fi
       - name: Configure Android SDK & Export
         run: |
           mkdir -p ~/.config/godot builds/win
           keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "/tmp/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "${{ env.ANDROID_HOME }}" > ~/.config/godot/editor_settings-4.tres
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "/tmp/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > ~/.config/godot/editor_settings-4.tres
           cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.8.tres
           /tmp/godot-bin/godot --headless --export-debug "Android" builds/ApexDrive3D.apk
           /tmp/godot-bin/godot --headless --export-release "Windows Desktop" builds/win/ApexDrive3D.exe

@@ -9,16 +9,17 @@ var _smooth_fov: float = 60.0
 func add_trauma(amount: float) -> void:
     trauma = clampf(trauma + amount, 0.0, 1.0)
 
-func _apply_shake(cam: Camera3D, delta: float) -> void:
-    if trauma <= 0.001:
-        return
-    trauma = maxf(0.0, trauma - delta * 2.4)
-    var s: float = trauma * trauma
-    cam.h_offset = sin(shake_t * 3.1) * 0.14 * s
-    cam.v_offset = cos(shake_t * 3.7) * 0.12 * s
-    cam.rotation.z += sin(shake_t * 2.5) * 0.035 * s
+func _apply_shake(cam: Camera3D, delta: float, extra_shake: Vector2 = Vector2.ZERO) -> void:
+    if trauma > 0.001:
+        trauma = maxf(0.0, trauma - delta * 2.4)
+        var s: float = trauma * trauma
+        cam.h_offset = sin(shake_t * 3.1) * 0.14 * s
+        cam.v_offset = cos(shake_t * 3.7) * 0.12 * s
+        cam.rotation.z += sin(shake_t * 2.5) * 0.035 * s
+    cam.h_offset += extra_shake.x
+    cam.v_offset += extra_shake.y
 
-func update_cam(cam: Camera3D, active_veh, bike, is_bike: bool, delta: float, kmh: float, space_state: PhysicsDirectSpaceState3D) -> void:
+func update_cam(cam: Camera3D, active_veh, bike, is_bike: bool, delta: float, kmh: float, space_state: PhysicsDirectSpaceState3D, extra_shake: Vector2 = Vector2.ZERO) -> void:
     shake_t += delta * 26.0
     var damp: float = 1.0 - exp(-10.5 * delta)
     var micro_y: float = sin(shake_t) * clampf(kmh / 180.0, 0.0, 1.0) * 0.008
@@ -57,7 +58,7 @@ func update_cam(cam: Camera3D, active_veh, bike, is_bike: bool, delta: float, km
         cam.look_at(active_veh.global_position + Vector3(0, 1.02, 0), Vector3.UP)
         _smooth_fov = lerpf(_smooth_fov, lerpf(58.0, 77.0, clampf(kmh / 170.0, 0.0, 1.0)), damp)
         cam.fov = _smooth_fov
-    _apply_shake(cam, delta)
+    _apply_shake(cam, delta, extra_shake)
 
 func update_walker_cam(cam: Camera3D, walker: CharacterBody3D, delta: float) -> void:
     var h_spd: float = Vector2(walker.velocity.x, walker.velocity.z).length()

@@ -46,19 +46,19 @@ func _build_volumetric_quad() -> void:
 
 func _build_rain_pool() -> void:
 	rain_pts = CPUParticles3D.new()
-	rain_pts.amount = 140
-	rain_pts.lifetime = 0.65
+	rain_pts.amount = 110
+	rain_pts.lifetime = 0.58
 	rain_pts.emitting = false
 	rain_pts.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	rain_pts.emission_box_extents = Vector3(14.0, 0.5, 18.0)
+	rain_pts.emission_box_extents = Vector3(13.0, 0.5, 17.0)
 	rain_pts.direction = Vector3(-0.15, -1.0, -0.25)
 	rain_pts.spread = 4.0
 	rain_pts.initial_velocity_min = 18.0
 	rain_pts.initial_velocity_max = 24.0
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.025, 0.75, 0.025)
+	bm.size = Vector3(0.018, 0.95, 0.018)
 	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(0.75, 0.85, 0.96, 0.36)
+	rm.albedo_color = Color(0.78, 0.88, 1.0, 0.34)
 	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bm.material = rm
@@ -84,10 +84,10 @@ func apply_preset(idx: int) -> void:
 	current_preset = idx
 	var presets := {
 		Preset.DAY_CLEAR:     [Vector3(-42, 36, 0), Color(1.0, 0.96, 0.88), 1.28, Color(0.14, 0.38, 0.78), Color(0.68, 0.80, 0.90), 0.42, 0.10, 0.0012, 0.12, 1.0, 0.18, 0.0, 0.0, 0.22],
-		Preset.GOLDEN_SUNSET: [Vector3(-11, 52, 0), Color(1.0, 0.62, 0.30), 1.05, Color(0.18, 0.24, 0.48), Color(0.95, 0.54, 0.28), 0.52, 0.25, 0.0020, 0.18, 0.75, 0.45, 0.75, 0.15, 0.42],
-		Preset.NIGHT_CITY:    [Vector3(-25, -40, 0), Color(0.45, 0.58, 0.88), 0.24, Color(0.02, 0.04, 0.09), Color(0.08, 0.12, 0.20), 0.35, 0.75, 0.0028, 0.25, 0.22, 0.35, 1.0, 1.0, 0.08],
-		Preset.MONSOON_RAIN:  [Vector3(-36, 24, 0), Color(0.74, 0.80, 0.88), 0.62, Color(0.24, 0.30, 0.38), Color(0.44, 0.50, 0.56), 0.92, 0.82, 0.0045, 0.92, 0.52, 0.75, 0.85, 0.0, 0.10],
-		Preset.DENSE_FOG:     [Vector3(-30, 40, 0), Color(0.86, 0.88, 0.90), 0.75, Color(0.54, 0.58, 0.62), Color(0.74, 0.76, 0.78), 0.85, 0.35, 0.0145, 0.40, 0.65, 0.25, 0.55, 0.0, 0.18],
+		Preset.GOLDEN_SUNSET: [Vector3(-9, 58, 0), Color(1.0, 0.56, 0.24), 1.30, Color(0.11, 0.16, 0.38), Color(1.0, 0.44, 0.18), 0.56, 0.28, 0.0023, 0.22, 0.82, 0.48, 0.85, 0.18, 0.48],
+		Preset.NIGHT_CITY:    [Vector3(-26, -38, 0), Color(0.42, 0.60, 0.96), 0.36, Color(0.015, 0.03, 0.08), Color(0.07, 0.11, 0.22), 0.38, 0.78, 0.0026, 0.38, 0.28, 0.35, 1.0, 1.0, 0.10],
+		Preset.MONSOON_RAIN:  [Vector3(-34, 26, 0), Color(0.62, 0.72, 0.86), 0.55, Color(0.14, 0.19, 0.27), Color(0.32, 0.39, 0.48), 0.96, 0.88, 0.0058, 0.96, 0.48, 0.90, 1.0, 0.0, 0.12],
+		Preset.DENSE_FOG:     [Vector3(-28, 42, 0), Color(0.84, 0.88, 0.92), 0.72, Color(0.46, 0.52, 0.58), Color(0.70, 0.74, 0.78), 0.88, 0.40, 0.0155, 0.52, 0.62, 0.28, 0.85, 0.0, 0.20],
 	}
 	var cfg: Array = presets[idx]
 	_apply_atmosphere(cfg[0], cfg[1], cfg[2], cfg[3], cfg[4], cfg[5], cfg[6], cfg[7], cfg[8], cfg[9], cfg[10], cfg[11], cfg[12], cfg[13])
@@ -105,6 +105,7 @@ func _apply_atmosphere(rot: Vector3, sun_c: Color, sun_e: float, zen: Color, hor
 	sky_mat.set_shader_parameter("star_intensity", stars)
 	env.fog_light_color = hor
 	env.fog_density = fog_d
+	env.fog_sky_affect = lerpf(0.24, 0.74, clampf(fog_d / 0.015, 0.0, 1.0))
 	env.ambient_light_energy = lerpf(0.52, 1.12, clampf(slum, 0.0, 1.0))
 	pbr.asphalt_mat.set_shader_parameter("wetness", wet)
 	pbr.asphalt_mat.set_shader_parameter("sky_col", hor)
@@ -143,15 +144,22 @@ func _apply_cycle_frame(delta: float) -> void:
 func step(delta: float, qual_idx: int) -> void:
 	if auto_cycle:
 		_apply_cycle_frame(delta)
+	var vol_on: bool = (qual_idx >= 2)
+	if vol_mesh and vol_mesh.visible != vol_on:
+		vol_mesh.visible = vol_on
 	if vol_mat:
-		vol_mat.set_shader_parameter("enabled", 0.0 if qual_idx == 0 else 1.0)
+		vol_mat.set_shader_parameter("enabled", 1.0 if vol_on else 0.0)
 	if _cam_ref and rain_pts.emitting:
 		rain_pts.global_position = _cam_ref.global_position + Vector3(0, 9.0, 0)
-		rain_pts.amount_ratio = 0.45 if qual_idx == 0 else (0.75 if qual_idx == 1 else 1.0)
+		if not rain_pts.has_meta("base_amt"): rain_pts.set_meta("base_amt", rain_pts.amount)
+		var apex_ramt: int = maxi(1, roundi(float(rain_pts.get_meta("base_amt")) * (0.45 if qual_idx == 0 else (0.75 if qual_idx == 1 else 1.0))))
+		if rain_pts.amount != apex_ramt: rain_pts.amount = apex_ramt
 	if current_preset == Preset.MONSOON_RAIN and not auto_cycle:
 		flash_t -= delta
 		if flash_t <= 0.0:
-			flash_t = randf_range(6.0, 14.0)
-			sun.light_energy = 2.6
+			flash_t = randf_range(5.0, 12.0)
+			sun.light_energy = 2.4
+			sun.light_color = Color(0.84, 0.92, 1.0)
 		else:
-			sun.light_energy = lerpf(sun.light_energy, 0.62, clampf(delta * 8.0, 0.0, 1.0))
+			sun.light_energy = lerpf(sun.light_energy, 0.55, clampf(delta * 7.5, 0.0, 1.0))
+			sun.light_color = sun.light_color.lerp(Color(0.62, 0.72, 0.86), clampf(delta * 6.0, 0.0, 1.0))

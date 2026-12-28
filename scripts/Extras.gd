@@ -7,7 +7,7 @@ func setup(m) -> void:
     for l in ["en", "hi"]:
         var v := DisplayServer.tts_get_voices_for_language(l) if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH) else PackedStringArray()
         if not v.is_empty(): voice = v[0]; break
-    wind = _loop(0); rain = _loop(1); birds = _loop(2)
+    call_deferred("_init_loops")
     var e: Environment = m.world_env.environment
     e.adjustment_enabled = true; e.adjustment_contrast = 1.08; e.adjustment_saturation = 1.15; e.glow_intensity = 0.45; e.fog_density = 0.0016
     for n in m.find_children("*", "Panel", true, false): _pretty(n)
@@ -20,15 +20,18 @@ func _pretty(p: Panel) -> void:
     p.visibility_changed.connect(func():
         if p.visible: p.modulate.a = 0.0; p.create_tween().tween_property(p, "modulate:a", 1.0, 0.25))
 
+func _init_loops() -> void:
+    wind = _loop(0); rain = _loop(1); birds = _loop(2)
+
 func _loop(kind: int) -> AudioStreamPlayer:
-    var n := 22050 * 3; var data := PackedByteArray(); data.resize(n * 2); var low := 0.0
+    var n := 11025; var data := PackedByteArray(); data.resize(n * 2); var low := 0.0
     for i in n:
-        var x := float(i) / 22050.0; var s := 0.0
+        var x := float(i) / 11025.0; var s := 0.0
         if kind == 0: low = lerpf(low, randf_range(-1, 1), 0.04); s = low * 2.5
         elif kind == 1: s = randf_range(-1, 1) * (0.25 + (0.6 if randf() > 0.996 else 0.0))
         elif fmod(x, 1.3) < 0.24 and fmod(x, 0.08) < 0.05: s = sin(TAU * (3200.0 * x + 25.0 * sin(x * 40.0))) * 0.25
         data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 30000))
-    var w := AudioStreamWAV.new(); w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = 22050; w.data = data
+    var w := AudioStreamWAV.new(); w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = 11025; w.data = data
     w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = n
     var p := AudioStreamPlayer.new(); p.stream = w; p.volume_db = -80.0; add_child(p); p.play(); return p
 
@@ -40,6 +43,7 @@ func _process(d: float) -> void:
     t += d; t_say -= d; cool -= d
     var v = main.active_veh; var kmh: float = v.linear_velocity.length() * 3.6; var env: int = main.env_mgr.current_preset
     var foot: bool = main.walker.active
+    if wind == null or rain == null or birds == null: return
     wind.volume_db = lerpf(-60.0, -8.0, clampf(kmh / 150.0, 0.0, 1.0))
     rain.volume_db = -14.0 if env == 3 else -80.0
     birds.volume_db = -18.0 if (env < 2 and kmh < 30.0) else -80.0

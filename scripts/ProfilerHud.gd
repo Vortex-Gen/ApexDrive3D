@@ -18,5 +18,5 @@ func _process(delta: float) -> void:
 	var tris: int = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 	var mem: float = float(OS.get_static_memory_usage()) / 1048576.0
 	var ch: int = world_ref.chunks.size() if world_ref else 0
-	lbl.text = "FPS: %d  |  CHUNKS: %d\nDRAW CALLS: %d\nTRIS: %dk  |  RAM: %.1f MB" % [fps, ch, dc, tris / 1000, mem]
+	lbl.text = "FPS: %d  |  CHUNKS: %d\nDRAW CALLS: %d\nTRIS: %dk  |  RAM: %.1f MB" % [fps, ch, dc, floori(float(tris) / 1000.0), mem]
 	lbl.add_theme_color_override("font_color", Color(0.25, 1.0, 0.5) if fps >= 50 else (Color(1.0, 0.8, 0.2) if fps >= 35 else Color(1.0, 0.25, 0.2)))

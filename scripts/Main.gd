@@ -30,7 +30,7 @@ const SpecClass = preload("res://scripts/VehicleSpec.gd")
 var world_stream; var car; var bike; var active_veh; var is_bike: bool = false; var walker
 var env_mgr; var sig_mgr; var hum_sys; var traffic_ai; var skid_pool; var loc; var judge; var acad
 var radar; var acad_ui; var real_hud; var cam_rig; var vfx_pool; var store_ui; var jobs_mgr
-var net_cli; var upd; var bill_mgr; var monet; var prof_hud; var grade_mat: ShaderMaterial
+var net_cli; var upd; var bill_mgr; var monet; var prof_hud; var grade_mat: ShaderMaterial; var grade_rect: ColorRect
 var last_lesson_idx: int = 0; var steer_mode: int = 0; var td_timer: float = 0.0; var td_id: String = ""
 var cam: Camera3D; var sun: DirectionalLight3D; var world_env: WorldEnvironment
 var hud_lbl: Label; var toast_lbl: Label; var toast_t: float = 0.0; var rpm_bar: ProgressBar
@@ -39,14 +39,14 @@ var mode_btn: Button; var cam_btn: Button; var veh_btn: Button; var str_btn: But
 var orb_btn: Button; var env_btn: Button; var qual_btn: Button; var net_btn: Button
 var sb_normal: StyleBoxFlat; var sb_pressed: StyleBoxFlat
 var crash = preload("res://scripts/CrashFx.gd").new()
-var whl_tid: int = -1; var whl_rot: float = 0.0; var whl_prev: float = 0.0; var _prev_vy: float = 0.0; var qual_idx: int = 1
+var whl_tid: int = -1; var whl_rot: float = 0.0; var whl_prev: float = 0.0; var _prev_vy: float = 0.0; var qual_idx: int = 1; var _radar_t: float = 0.0; var _last_muffle: int = -1; var _last_auto_g: int = -1
 
 func _ready() -> void:
 	pbr = PbrClass.new(); cam_rig = CamRigClass.new(); _setup_sky()
 	world_stream = WorldClass.new(); world_stream.pbr = pbr; add_child(world_stream)
 	car = CarClass.new(); car.pbr_ref = pbr; car.position = Vector3(-4.8, 1.1, -48); add_child(car)
-	bike = BikeClass.new(); bike.pbr_ref = pbr; bike.position = Vector3(5, 1.1, -48); bike.freeze = true; bike.visible = false; add_child(bike)
-	var rp := ReflectionProbe.new(); rp.name = "EnvProbe"; rp.size = Vector3(110, 45, 110); rp.box_projection = true; rp.update_mode = ReflectionProbe.UPDATE_ALWAYS; rp.position = Vector3(0, 4, 0); add_child(rp)
+	bike = BikeClass.new(); bike.pbr_ref = pbr; bike.position = Vector3(5, 1.1, -48); bike.freeze = true; bike.visible = false; add_child(bike); bike.collision_layer = 0; bike.collision_mask = 0; bike.contact_monitor = false
+	var rp := ReflectionProbe.new(); rp.name = "EnvProbe"; rp.size = Vector3(110, 45, 110); rp.box_projection = false; rp.update_mode = ReflectionProbe.UPDATE_ONCE; rp.position = Vector3(0, 4, 0); add_child(rp)
 	active_veh = car; walker = WalkerClass.new(); add_child(walker)
 	cam = Camera3D.new(); cam.position = Vector3(-4.8, 4.0, -56.0); cam.near = 0.08; cam.far = 900.0; cam.fov = 60.0; cam.current = true; add_child(cam)
 	env_mgr = EnvMgrClass.new(); add_child(env_mgr); env_mgr.setup(sun, world_env, pbr, cam)
@@ -88,7 +88,7 @@ func _setup_sky() -> void:
 	var sky_mat := ShaderMaterial.new(); sky_mat.shader = preload("res://shaders/sky_clouds.gdshader")
 	var sky := Sky.new(); sky.sky_material = sky_mat; var env := Environment.new(); env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_sky_contribution = 0.84; env.ambient_light_energy = 1.12
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 0.97; env.tonemap_white = 6.0; env.glow_enabled = true
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 1.03; env.tonemap_white = 5.5; env.glow_enabled = false
 	env.glow_intensity = 0.30; env.glow_bloom = 0.08; env.glow_hdr_threshold = 1.05; env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_light_color = Color(0.68, 0.80, 0.90); env.fog_density = 0.0012; env.fog_sky_affect = 0.28
 	world_env = WorldEnvironment.new(); world_env.environment = env; add_child(world_env)
@@ -98,11 +98,18 @@ func _on_resize() -> void:
 	if real_hud: real_hud.setup_layout(vp)
 	if radar: radar.wheel_rect = Rect2(20, vp.y - 290, 270, 270)
 func _apply_quality(idx: int) -> void:
-	qual_idx = idx; sun.directional_shadow_max_distance = [55.0, 85.0, 120.0][idx]
-	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][idx]
+	qual_idx = idx
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if idx == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = [40.0, 70.0, 110.0][idx]
+	sun.shadow_blur = [0.0, 0.8, 1.4][idx]
+	if world_env and world_env.environment: world_env.environment.glow_enabled = false
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][idx]
+	var rp := get_node_or_null("EnvProbe") as ReflectionProbe
+	if rp: rp.visible = (idx >= 1)
+	if grade_rect: grade_rect.visible = (idx >= 1)
 	if grade_mat:
-		grade_mat.set_shader_parameter("bloom_strength", [0.0, 0.24, 0.34][idx])
-		grade_mat.set_shader_parameter("blur_enable", 0.0 if idx == 0 else 1.0)
+		grade_mat.set_shader_parameter("bloom_strength", [0.0, 0.0, 0.24][idx])
+		grade_mat.set_shader_parameter("blur_enable", 1.0 if idx == 2 else 0.0)
 	if qual_btn: qual_btn.text = "QUAL: %s" % ["LOW", "MED", "HIGH"][idx]
 func _show_toast(msg: String) -> void: toast_lbl.text = msg; toast_lbl.visible = true; toast_t = 2.6
 func _make_style(bg: Color, border: Color, bw: int = 2, rad: int = 12) -> StyleBoxFlat:
@@ -115,13 +122,13 @@ func _make_tap_btn(parent: Node, txt: String, pos: Vector2, sz: Vector2, cb: Cal
 
 func _equip_vehicle(want_bike: bool, id: String, spawn_move: bool = false) -> void:
 	if walker.active: walker.set_active(false); real_hud.on_foot = false; radar.wheel_mode = (steer_mode == 1)
-	var old_p: Vector3 = active_veh.global_position + Vector3(0, 0.6, 0); var old_r := Vector3(0, active_veh.rotation.y, 0)
-	active_veh.set_horn(false); active_veh.freeze = true; active_veh.visible = false; active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
+	var old_p: Vector3 = active_veh.global_position + Vector3(0, 0.3, 0); var old_r := Vector3(0, active_veh.rotation.y, 0)
+	active_veh.set_horn(false); active_veh.engine_force = 0.0; active_veh.brake = 0.0; active_veh.steering = 0.0; active_veh.freeze = true; active_veh.visible = false; active_veh.collision_layer = 0; active_veh.collision_mask = 0; active_veh.contact_monitor = false; active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
 	is_bike = want_bike; active_veh = bike if is_bike else car
 	active_veh.apply_spec(id); active_veh.apply_tuning(loc.get_tuning(id))
 	if not spawn_move: active_veh.position = old_p; active_veh.rotation = old_r
-	active_veh.freeze = false; active_veh.visible = true; active_veh.reset_physics_interpolation()
-	veh_btn.text = "BIKE" if is_bike else "CAR"; rpm_bar.max_value = active_veh.max_rpm; cam_btn.text = ["CHASE", "HOOD", "COCKPIT"][active_veh.cam_mode]
+	active_veh.collision_layer = 2; active_veh.collision_mask = 1 | 2; active_veh.contact_monitor = true; active_veh.max_contacts_reported = 4; active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO; active_veh.engine_force = 0.0; active_veh.brake = 0.0; active_veh.steering = 0.0; active_veh._prev_vel = Vector3.ZERO; active_veh._hit_cd = 0.55; _prev_vy = 0.0; active_veh.sleeping = false; active_veh.freeze = false; active_veh.visible = true; active_veh.reset_physics_interpolation()
+	_last_muffle = -1; veh_btn.text = "BIKE" if is_bike else "CAR"; veh_btn.queue_redraw(); rpm_bar.max_value = active_veh.max_rpm; cam_btn.text = ["CHASE", "HOOD", "COCKPIT"][active_veh.cam_mode]; cam_btn.queue_redraw()
 
 func _toggle_walk() -> void:
 	if not walker.active:
@@ -136,7 +143,7 @@ func _toggle_walk() -> void:
 func _teleport_veh(pos: Vector3, rot_y: float = 0.0) -> void:
 	world_stream.ensure_chunk_at(pos)
 	active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
-	active_veh.position = pos; active_veh.rotation = Vector3(0, rot_y, 0); active_veh.reset_physics_interpolation()
+	active_veh.engine_force = 0.0; active_veh.brake = 0.0; active_veh.steering = 0.0; active_veh._prev_vel = Vector3.ZERO; active_veh._hit_cd = 0.55; _prev_vy = 0.0; active_veh.sleeping = false; active_veh.position = pos; active_veh.rotation = Vector3(0, rot_y, 0); active_veh.reset_physics_interpolation()
 
 func _start_lesson(idx: int) -> void:
 	last_lesson_idx = idx; jobs_mgr.stop_job(); var l: Dictionary = acad.start_lesson(idx)
@@ -147,7 +154,7 @@ func _start_lesson(idx: int) -> void:
 
 func _setup_hud() -> void:
 	var gcl := CanvasLayer.new(); gcl.layer = 1; add_child(gcl)
-	var gr := ColorRect.new(); gr.set_anchors_preset(Control.PRESET_FULL_RECT); gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gr := ColorRect.new(); grade_rect = gr; gr.set_anchors_preset(Control.PRESET_FULL_RECT); gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grade_mat = ShaderMaterial.new(); grade_mat.shader = preload("res://shaders/grade_post.gdshader"); gr.material = grade_mat; gcl.add_child(gr)
 	var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl); var vp: Vector2 = get_viewport().get_visible_rect().size
 	real_hud = RealHudClass.new(); real_hud.setup_layout(vp); cl.add_child(real_hud)
@@ -163,7 +170,7 @@ func _setup_hud() -> void:
 	toast_lbl = Label.new(); toast_lbl.position = Vector2(vp.x * 0.5 - 260, 122); toast_lbl.size = Vector2(520, 36)
 	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; toast_lbl.add_theme_font_size_override("font_size", 20); toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.25)); toast_lbl.visible = false; cl.add_child(toast_lbl)
 	_make_tap_btn(cl, "MENU", Vector2(vp.x - 100, 16), Vector2(80, 44), func(): menu_panel.visible = not menu_panel.visible)
-	cam_btn = _make_tap_btn(cl, "CHASE", Vector2(vp.x - 196, 16), Vector2(88, 44), func(): active_veh.cam_mode = (active_veh.cam_mode + 1) % 3; cam_btn.text = ["CHASE", "HOOD", "COCKPIT"][active_veh.cam_mode])
+	cam_btn = _make_tap_btn(cl, "CHASE", Vector2(vp.x - 196, 16), Vector2(88, 44), func(): active_veh.cam_mode = (active_veh.cam_mode + 1) % 3; cam_btn.text = ["CHASE", "HOOD", "COCKPIT"][active_veh.cam_mode]; cam_btn.queue_redraw())
 	veh_btn = _make_tap_btn(cl, "CAR", Vector2(vp.x - 272, 16), Vector2(68, 44), func(): _equip_vehicle(not is_bike, bike.spec_id if not is_bike else car.spec_id))
 	_make_tap_btn(cl, "STORE", Vector2(vp.x - 364, 16), Vector2(84, 44), func(): store_ui.open_store(is_bike, car.spec_id, bike.spec_id))
 	_make_tap_btn(cl, "ACADEMY", Vector2(vp.x - 468, 16), Vector2(96, 44), func(): acad_ui.refresh_labels(); acad_ui.lessons_panel.visible = true)
@@ -295,12 +302,13 @@ func _physics_process(delta: float) -> void:
 		env_mgr.step(delta, qual_idx); bill_mgr.step(delta); hum_sys.step(delta, walker.global_position, 0.0, false, qual_idx)
 		cam_rig.update_walker_cam(cam, walker, delta); return
 	var probe := get_node_or_null("EnvProbe") as Node3D
-	if probe: probe.global_position = active_veh.global_position + Vector3(0, 4.0, 0)
+	if probe and probe.global_position.distance_squared_to(active_veh.global_position) > 2500.0: probe.global_position = active_veh.global_position + Vector3(0, 4.0, 0)
 	active_veh.nos_active = nos_h; active_veh.set_horn(hrn_h)
 	if not is_bike: car.night_dim = (env_mgr.current_preset == 2)
 	if absf(active_veh.linear_velocity.y - _prev_vy) > 1.8 and active_veh.car_audio: active_veh.car_audio.play_bump()
 	_prev_vy = active_veh.linear_velocity.y
-	if active_veh.car_audio: active_veh.car_audio.set_cockpit_muffle(active_veh.cam_mode == 2)
+	var mf_i: int = 1 if active_veh.cam_mode == 2 else 0
+	if active_veh.car_audio and mf_i != _last_muffle: _last_muffle = mf_i; active_veh.car_audio.set_cockpit_muffle(mf_i == 1)
 	if steer_mode == 1:
 		if whl_tid == -1: whl_rot = move_toward(whl_rot, 0.0, delta * (2.0 + minf(active_veh.linear_velocity.length() * 0.25, 4.0)))
 		if not (l_h or r_h): steer = -whl_rot / 2.4
@@ -308,8 +316,10 @@ func _physics_process(delta: float) -> void:
 	radar.wheel_angle = lerpf(radar.wheel_angle, -steer * 2.4, clampf(delta * 10.0, 0.0, 1.0))
 	var kmh: float = active_veh.drive_step(delta, steer, maxf(_pedal(real_hud.gas_rect), 1.0 if g_h and not _rect_held(real_hud.gas_rect) else 0.0), maxf(_pedal(real_hud.brk_rect), 1.0 if b_h and not _rect_held(real_hud.brk_rect) else 0.0), hb_h)
 	var g_txt: String = "R" if active_veh.gear == -1 else ("N" if active_veh.gear == 0 else str(active_veh.gear))
-	mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
-	hud_lbl.text = "%d KMH | G:%s | %dC | %s" % [int(kmh), g_txt, loc.coins, world_stream.get_biome_name(active_veh.global_position)]
+	var ag_i: int = 1 if active_veh.auto_gear else 0
+	if ag_i != _last_auto_g: _last_auto_g = ag_i; mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
+	var cur_biome: String = world_stream.get_biome_name(active_veh.global_position)
+	if hud_lbl.get_parent().visible: hud_lbl.text = "%d KMH | G:%s | %dC | %s" % [int(kmh), g_txt, loc.coins, cur_biome]
 	rpm_bar.value = active_veh.rpm
 	if grade_mat: grade_mat.set_shader_parameter("speed_norm", clampf(kmh / 180.0, 0.0, 1.0))
 	env_mgr.step(delta, qual_idx); bill_mgr.step(delta)
@@ -318,12 +328,12 @@ func _physics_process(delta: float) -> void:
 	real_hud.gas_amt = _pedal(real_hud.gas_rect); real_hud.brk_amt = _pedal(real_hud.brk_rect)
 	real_hud.fuel = active_veh.fuel; real_hud.engine_on = active_veh.engine_running; real_hud.nos_fuel = active_veh.nos_fuel
 	real_hud.ind_l = active_veh.ind_left; real_hud.ind_r = active_veh.ind_right; real_hud.hazard = active_veh.hazard_on; real_hud.wipers = active_veh.wipers_on
-	real_hud.light_mode = active_veh.light_mode; real_hud.kmh = kmh; real_hud.rpm = active_veh.rpm; real_hud.max_rpm = active_veh.max_rpm; real_hud.gear_str = g_txt
+	real_hud.light_mode = active_veh.light_mode; real_hud.kmh = kmh; real_hud.rpm = active_veh.rpm; real_hud.max_rpm = active_veh.max_rpm; real_hud.gear_str = g_txt; real_hud.coins = loc.coins; real_hud.biome_str = cur_biome
 	active_veh.surface_grip_mult = world_stream.get_surface_grip(active_veh.global_position, 0.92 if env_mgr.current_preset == 3 else 0.15)
 	vfx_pool.step_vfx(active_veh, is_bike, active_veh.surface_grip_mult, kmh, qual_idx)
 	for msg in [world_stream.step(delta, active_veh, kmh), acad.step(delta, active_veh, judge.score), jobs_mgr.step(delta, active_veh, kmh)]:
 		if msg != "": _show_toast(msg)
-	sig_mgr.step(delta, active_veh.global_position, kmh); judge.step(delta, active_veh, steer, world_stream.get_biome_name(active_veh.global_position), env_mgr.current_preset, traffic_ai.cars)
+	sig_mgr.step(delta, active_veh.global_position, kmh); judge.step(delta, active_veh, steer, cur_biome, env_mgr.current_preset, traffic_ai.cars)
 	hum_sys.step(delta, active_veh.global_position, kmh, hrn_h, qual_idx); traffic_ai.step(delta, active_veh.global_position, active_veh.light_mode, qual_idx)
 	var n_txt: String = net_cli.step(delta, active_veh, is_bike)
 	if net_cli.active: net_btn.text = n_txt
@@ -332,9 +342,12 @@ func _physics_process(delta: float) -> void:
 	if toast_t > 0.0:
 		toast_t -= delta
 		if toast_t <= 0.0: toast_lbl.visible = false
-	var tgt_v: Vector3 = acad.get_target() if not acad.active_lesson.is_empty() else jobs_mgr.get_target()
-	radar.veh_pos = active_veh.global_position; radar.veh_yaw = active_veh.rotation.y; radar.fuel_pts = world_stream.hooks["fuel_pads"]
-	radar.sig_green = (sig_mgr.get_phase("NS") == 0); radar.has_tgt = (tgt_v != Vector3.ZERO); radar.lesson_tgt = tgt_v; radar.queue_redraw()
+	_radar_t += delta
+	if _radar_t >= 0.05:
+		_radar_t = 0.0
+		var tgt_v: Vector3 = acad.get_target() if not acad.active_lesson.is_empty() else jobs_mgr.get_target()
+		radar.veh_pos = active_veh.global_position; radar.veh_yaw = active_veh.rotation.y; radar.fuel_pts = world_stream.hooks["fuel_pads"]
+		radar.sig_green = (sig_mgr.get_phase("NS") == 0); radar.has_tgt = (tgt_v != Vector3.ZERO); radar.lesson_tgt = tgt_v; radar.queue_redraw()
 	if active_veh.slip_amount > 0.36 and kmh > 14.0:
 		var r_v: Vector3 = active_veh.global_transform.basis.x
 		if is_bike and bike.rear_wheel.is_in_contact(): skid_pool.add_skid(0, bike.rear_wheel.get_contact_point() + Vector3(0, 0.025, 0), r_v, active_veh.slip_amount)
@@ -342,4 +355,4 @@ func _physics_process(delta: float) -> void:
 			skid_pool.add_skid(0, car.rear_wheels[0].get_contact_point() + Vector3(0, 0.025, 0), r_v, active_veh.slip_amount)
 			skid_pool.add_skid(1, car.rear_wheels[1].get_contact_point() + Vector3(0, 0.025, 0), r_v, active_veh.slip_amount)
 	else: skid_pool.clear_trail(0); skid_pool.clear_trail(1)
-	cam_rig.update_cam(cam, active_veh, bike, is_bike, delta, kmh, get_world_3d().direct_space_state)
+	cam_rig.update_cam(cam, active_veh, bike, is_bike, delta, kmh, get_world_3d().direct_space_state, crash.shake_off)

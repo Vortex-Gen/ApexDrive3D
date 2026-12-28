@@ -128,7 +128,7 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	var accel_local := (linear_velocity - _prev_vel) / maxf(delta, 0.001); _prev_vel = linear_velocity
 	body_root.rotation.x = lerpf(body_root.rotation.x, clampf(-accel_local.dot(global_transform.basis.z) * 0.003, -0.06, 0.06), clampf(delta * 8.0, 0.0, 1.0))
 	_hit_cd = maxf(0.0, _hit_cd - delta)
-	if _hit_cd <= 0.0 and accel_local.length() > 30.0 and (get_contact_count() > 0 or v_len > 3.0):
+	if _hit_cd <= 0.0 and accel_local.length() > 30.0 and get_contact_count() > 0:
 		_hit_cd = 0.28; impact_hit.emit(clampf((accel_local.length() - 30.0) / 55.0, 0.15, 1.0), to_global(Vector3(0, 0.5, 0.8)))
 	bv.brake_mat.emission_energy_multiplier = 3.2 if (brk > 0.1 or handbrake) else 0.45
 	_ind_t += delta * 4.5; var blink_b: bool = (int(_ind_t) % 2 == 0); var blink: float = 3.2 if blink_b else 0.0

@@ -12,8 +12,7 @@ func _grass() -> void:
     var g := Gradient.new(); g.set_color(0, Color(0.16, 0.26, 0.08)); g.set_color(1, Color(0.52, 0.62, 0.28)); g.add_point(0.5, Color(0.30, 0.45, 0.16))
     var tx := NoiseTexture2D.new(); tx.noise = nz; tx.seamless = true; tx.width = 256; tx.height = 256; tx.color_ramp = g
     var gm: StandardMaterial3D = m.pbr.grass
-    gm.albedo_texture = tx; gm.albedo_color = Color.WHITE; gm.uv1_triplanar = true; gm.uv1_world_triplanar = true; gm.uv1_scale = Vector3.ONE * 0.12
-    m.sun.light_color = Color(1.0, 0.92, 0.78)
+    gm.albedo_texture = tx; gm.albedo_color = Color.WHITE; gm.uv1_triplanar = false; gm.uv1_world_triplanar = false; gm.uv1_scale = Vector3(24.0, 24.0, 24.0)
 
 func _fix_car() -> void:
     for n in m.car.vis["body_root"].find_children("*", "GeometryInstance3D", true, false):
@@ -29,7 +28,7 @@ func _fix_car() -> void:
     for p in parts:
         var xf: Transform3D = m.car._to_root(p, glb); xf.origin -= c
         p.get_parent().remove_child(p); p.owner = null; sw.add_child(p); p.transform = xf
-    eye = glb.position + c + Vector3(0, 0.42, -0.45)
+    eye = (glb.transform * c) + Vector3(0, 0.42, -0.45)
 
 func _knees() -> void:
     var rig: Dictionary = m.walker.rig
@@ -46,14 +45,23 @@ func _skyline() -> void:
     var img := Image.create(32, 32, false, Image.FORMAT_RGB8); img.fill(Color(0.75, 0.73, 0.70))
     for x in 4:
         for y in 4: img.fill_rect(Rect2i(x * 8 + 2, y * 8 + 2, 5, 5), Color(0.12, 0.2, 0.3) if (x * 3 + y) % 5 else Color(0.9, 0.8, 0.5))
-    var tex := ImageTexture.create_from_image(img); var mats := []
-    for col in [Color(0.85, 0.72, 0.62), Color(0.55, 0.68, 0.82), Color(0.75, 0.75, 0.78)]:
-        var mt := StandardMaterial3D.new(); mt.albedo_texture = tex; mt.albedo_color = col; mt.uv1_triplanar = true; mt.uv1_scale = Vector3.ONE * 0.07; mats.append(mt)
+    var tex := ImageTexture.create_from_image(img); var mats: Array[StandardMaterial3D] = []
+    for col: Color in [Color(0.85, 0.72, 0.62), Color(0.55, 0.68, 0.82), Color(0.75, 0.75, 0.78)]:
+        var mt := StandardMaterial3D.new(); mt.albedo_texture = tex; mt.albedo_color = col; mt.uv1_scale = Vector3(1.5, 4.0, 1.0); mats.append(mt)
+    var xfs: Array = [[], [], []]
     var rng := RandomNumberGenerator.new(); rng.seed = 7
     for i in 110:
         var a := TAU * i / 110.0; var r := rng.randf_range(560.0, 690.0); var h := rng.randf_range(25.0, 150.0)
-        var bm := BoxMesh.new(); bm.size = Vector3(rng.randf_range(18, 34), h, rng.randf_range(18, 34)); bm.material = mats[i % 3]
-        var mi := MeshInstance3D.new(); mi.mesh = bm; mi.position = Vector3(sin(a) * r, h * 0.5 - 2.0, cos(a) * r); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ring.add_child(mi)
+        var sx := rng.randf_range(18.0, 34.0); var sz := rng.randf_range(18.0, 34.0)
+        xfs[i % 3].append(Transform3D(Basis().scaled(Vector3(sx, h, sz)), Vector3(sin(a) * r, h * 0.5 - 2.0, cos(a) * r)))
+    var unit_bm := BoxMesh.new(); unit_bm.size = Vector3.ONE
+    for mi_i in 3:
+        var arr: Array = xfs[mi_i]
+        if arr.is_empty(): continue
+        var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = unit_bm; mm.instance_count = arr.size()
+        for j in arr.size(): mm.set_instance_transform(j, arr[j] as Transform3D)
+        var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = mats[mi_i]
+        mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ring.add_child(mmi)
 
 func _input(e: InputEvent) -> void:
     if e is InputEventScreenTouch:
@@ -72,8 +80,9 @@ func _input(e: InputEvent) -> void:
 func _physics_process(d: float) -> void:
     var env: Environment = m.world_env.environment
     if preset != m.env_mgr.current_preset:
-        preset = m.env_mgr.current_preset; env.fog_density *= 0.35; env.tonemap_exposure = 0.92
-        if preset != 2: env.ambient_light_energy = 0.8
+        preset = m.env_mgr.current_preset
+        if preset != 4: pass
+        if preset != 2: pass
     var car = m.car; var v = m.active_veh; var cam: Camera3D = m.cam
     if sw != null: sw.basis = Basis(Vector3(0, -0.38, 0.92).normalized(), -car.steering * 5.0) * sw_base
     var foot: bool = m.walker.active
@@ -90,12 +99,14 @@ func _physics_process(d: float) -> void:
             cam.look_at(p * (eye + Vector3(sin(cy) * 10.0, -0.7 + m.cam_rig.cockpit_pitch * 6.0, cos(cy) * 10.0)), p.basis.y)
             cam.fov = 78.0; cam.near = 0.05
         return
+    cam.near = 0.08
     var kmh: float = 0.0 if foot else v.linear_velocity.length() * 3.6
     var heading := atan2(p.basis.z.x, p.basis.z.z)
     yaw = lerp_angle(yaw, heading, minf(1.0, d * (2.5 if foot else 4.0)))
     var a: float = yaw - m.cam_rig.orbit_yaw; var pitch: float = m.cam_rig.orbit_pitch * 0.8 + 0.02
     var dist: float = (3.4 if foot else (4.2 if m.is_bike else 5.8)) * zoom + kmh * 0.008
-    var pivot := p.origin + Vector3(0, 1.5 if foot else 1.1, 0)
+    var bob: float = absf(sin(m.walker.phase)) * 0.045 if (foot and Vector2(m.walker.velocity.x, m.walker.velocity.z).length() > 0.4) else 0.0
+    var pivot := p.origin + Vector3(0, (1.5 + bob) if foot else 1.1, 0)
     var want := pivot + Vector3(-sin(a) * cos(pitch), sin(pitch), -cos(a) * cos(pitch)) * dist
     var ex: Array[RID] = [tgt.get_rid()]
     var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, want, 1, ex))

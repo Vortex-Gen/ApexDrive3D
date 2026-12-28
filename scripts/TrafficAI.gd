@@ -46,7 +46,7 @@ func _spawn_fleet(total: int) -> void:
 		var tail_meshes: Array = []; var wheels: Array = []
 		if glb != null: body.add_child(glb)
 		else: _build_mesh(body, cls, pm, tail_meshes, wheels)
-		var slot_t: float = float(int(i / routes.size())) / float(maxi(1, int(total / routes.size())))
+		var slot_t: float = float(floori(float(i) / float(routes.size()))) / float(maxi(1, floori(float(total) / float(routes.size()))))
 		if rt["axis"] == "NS":
 			body.position = Vector3(rt["lane_x"], 0.12, lerpf(rt["z0"], rt["z1"], slot_t))
 			body.rotation.y = 0.0 if rt["dir"] > 0 else PI

@@ -5,7 +5,7 @@ var held_map := {"gas": false, "brk": false, "hb": false, "left": false, "right"
 var ind_l := false; var ind_r := false; var hazard := false; var wipers := false; var engine_on := true; var on_foot := false
 var show_sel := true; var selector := "D"; var gear_str := "1"; var light_mode := 0; var steer_mode := 0
 var kmh := 0.0; var rpm := 900.0; var max_rpm := 7200.0; var fuel := 100.0; var nos_fuel := 100.0; var gas_amt := 0.0; var brk_amt := 0.0
-var dial_pos := Vector2(); var _t := 0.0; var _k := 0.0; var _r := 0.0
+var dial_pos := Vector2(); var _t := 0.0; var _k := 0.0; var _r := 0.0; var coins: int = 0; var biome_str: String = "ACADEMY HUB"
 
 func setup_layout(vp: Vector2) -> void:
     set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -21,9 +21,8 @@ func _process(d: float) -> void:
     _t += d * 4.5; _k = lerpf(_k, kmh, minf(1.0, d * 10.0)); _r = lerpf(_r, rpm if engine_on else 0.0, minf(1.0, d * 9.0)); queue_redraw()
 
 func iconize(b: Button) -> void:
-    var kind: String = b.text
     for n in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]: b.add_theme_color_override(n, Color.TRANSPARENT)
-    b.draw.connect(func(): _icon(b, kind, b.size * 0.5, Color(0.92, 0.95, 1.0)))
+    b.draw.connect(func(): _icon(b, b.text, b.size * 0.5, Color(0.92, 0.95, 1.0)))
 
 func _icon(ci: CanvasItem, k: String, c: Vector2, col: Color) -> void:
     var line := func(p: Array): ci.draw_polyline(PackedVector2Array(p.map(func(v): return c + v)), col, 3.0, true)
@@ -31,7 +30,10 @@ func _icon(ci: CanvasItem, k: String, c: Vector2, col: Color) -> void:
         "MENU":
             for y in [-8, 0, 8]: line.call([Vector2(-13, y), Vector2(13, y)])
         "CHASE": line.call([Vector2(-15, -8), Vector2(5, -8), Vector2(5, 8), Vector2(-15, 8), Vector2(-15, -8)]); line.call([Vector2(5, -3), Vector2(15, -9), Vector2(15, 9), Vector2(5, 3)])
+        "HOOD": line.call([Vector2(-15, 7), Vector2(-9, -6), Vector2(9, -6), Vector2(15, 7)]); line.call([Vector2(-8, 3), Vector2(0, -3), Vector2(8, 3)])
+        "COCKPIT": ci.draw_arc(c + Vector2(0, 2), 13, 0, TAU, 24, col, 2.5); ci.draw_circle(c + Vector2(0, 2), 3, col); line.call([Vector2(-12, 2), Vector2(12, 2)]); line.call([Vector2(0, 2), Vector2(0, 14)])
         "CAR": line.call([Vector2(-17, 5), Vector2(-15, -2), Vector2(-8, -3), Vector2(-4, -10), Vector2(8, -10), Vector2(13, -2), Vector2(17, 0), Vector2(17, 5), Vector2(-17, 5)]); ci.draw_circle(c + Vector2(-9, 7), 4, col); ci.draw_circle(c + Vector2(9, 7), 4, col)
+        "BIKE": ci.draw_circle(c + Vector2(-11, 7), 5, col); ci.draw_circle(c + Vector2(11, 7), 5, col); line.call([Vector2(-11, 7), Vector2(-2, -4), Vector2(7, -4), Vector2(11, 7)]); line.call([Vector2(5, -10), Vector2(9, -10), Vector2(7, -4)])
         "STORE": line.call([Vector2(-11, -5), Vector2(11, -5), Vector2(13, 12), Vector2(-13, 12), Vector2(-11, -5)]); ci.draw_arc(c + Vector2(0, -5), 6, PI, TAU, 10, col, 3.0)
         "ACADEMY": line.call([Vector2(-17, -3), Vector2(0, -11), Vector2(17, -3), Vector2(0, 5), Vector2(-17, -3)]); line.call([Vector2(-9, 2), Vector2(-9, 10), Vector2(9, 10), Vector2(9, 2)])
         "G+": line.call([Vector2(-11, 5), Vector2(0, -7), Vector2(11, 5)])
@@ -72,6 +74,9 @@ func _gauge(c: Vector2, rad: float, frac: float, ticks: int, red: float, txt: St
 func _draw() -> void:
     var on := int(_t) % 2 == 0
     _icon(self, "walk", _round(walk_rect, on_foot, Color(1, 0.8, 0.2)), Color.WHITE)
+    draw_rect(Rect2(20, 74, 290, 30), Color(0.05, 0.07, 0.11, 0.82), true)
+    draw_rect(Rect2(20, 74, 290, 30), Color(0.32, 0.72, 0.96, 0.55), false, 1.5)
+    draw_string(ThemeDB.fallback_font, Vector2(32, 95), "%d C  |  %s" % [coins, biome_str], HORIZONTAL_ALIGNMENT_LEFT, 268, 15, Color(0.95, 0.97, 1.0))
     if steer_mode == 0 or on_foot:
         _icon(self, "ind_l", _round(left_rect, held_map["left"], Color(0.3, 0.8, 1)), Color.WHITE)
         _icon(self, "ind_r", _round(right_rect, held_map["right"], Color(0.3, 0.8, 1)), Color.WHITE)

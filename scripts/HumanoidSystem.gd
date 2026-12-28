@@ -35,7 +35,7 @@ func _spawn_crowd(count: int) -> void:
 		d["spd"] = rng.randf_range(1.25, 1.75); d["phase"] = rng.randf_range(0.0, TAU)
 		d["dodge_t"] = 0.0; d["is_coach"] = false; add_child(r); peds.append(d)
 
-func step(delta: float, veh_pos: Vector3, veh_kmh: float, horn_on: bool, qual_idx: int) -> void:
+func step(delta: float, veh_pos: Vector3, _veh_kmh: float, horn_on: bool, qual_idx: int) -> void:
 	var max_active: int = [14, 22, 30][qual_idx]
 	var is_rain: bool = env_mgr != null and env_mgr.current_preset == 3
 	for i in peds.size():

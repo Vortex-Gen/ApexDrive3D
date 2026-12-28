@@ -1,3 +1,5 @@
+const RELEASES_URL = "https://github.com/Vortex-Gen/ApexDrive3D/releases";
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -5,7 +7,7 @@ export default {
       return Response.json({
         latest_code: 2, latest_version: "2.0",
         changelog: "10-Test Academy, Garage Dyno, Jobs & Friend Rooms",
-        download_url: "https://github.com/YOUR_USER/ApexDrive3D/releases"
+        download_url: RELEASES_URL
       });
     }
     if (url.pathname === "/ads") {

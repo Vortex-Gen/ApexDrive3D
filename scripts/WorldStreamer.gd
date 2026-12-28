@@ -7,15 +7,32 @@ const HighwayClass = preload("res://scripts/BiomeHighway.gd")
 const GhatsClass = preload("res://scripts/BiomeGhats.gd")
 
 var pbr; var bm; var chunks: Dictionary = {}; var build_queue: Array[Vector2i] = []
-var last_c := Vector2i(999, 999); var _cam_cd: float = 0.0
+var unload_queue: Array[Vector2i] = []; var last_c := Vector2i(999, 999); var _cam_cd: float = 0.0
+var _build_cd: float = 0.0; var _box_cache: Dictionary = {}
+var _dash_mesh: BoxMesh; var _trunk_mesh: CylinderMesh; var _leaf_mesh: QuadMesh
+var _pole_mesh: CylinderMesh; var _head_mesh: BoxMesh; var _pool_mesh: PlaneMesh
 var hooks := {"fuel_pads": [], "speed_cams": [], "toll_gates": [], "showrooms": []}
 var _horizon_ring: Node3D
 
 func _ready() -> void:
-	bm = BiomeMatsClass.new(pbr)
-	_build_horizon_ring()
+	bm = BiomeMatsClass.new(pbr); _init_caches(); _build_horizon_ring()
 	_build_chunk(Vector2i(0, 0)); _build_chunk(Vector2i(0, -1))
-	last_c = Vector2i(0, 0); _refresh_needed(Vector2i(0, 0))
+	last_c = Vector2i(0, 0); _refresh_needed(last_c, Vector3(-4.8, 0.0, -90.0))
+
+func _init_caches() -> void:
+	_dash_mesh = BoxMesh.new(); _dash_mesh.size = Vector3(0.28, 0.02, 5.5)
+	_trunk_mesh = CylinderMesh.new(); _trunk_mesh.top_radius = 0.14; _trunk_mesh.bottom_radius = 0.28; _trunk_mesh.height = 3.4
+	_leaf_mesh = QuadMesh.new(); _leaf_mesh.size = Vector2(1.4, 1.4)
+	_pole_mesh = CylinderMesh.new(); _pole_mesh.top_radius = 0.08; _pole_mesh.bottom_radius = 0.14; _pole_mesh.height = 6.4
+	_head_mesh = BoxMesh.new(); _head_mesh.size = Vector3(0.65, 0.14, 0.32)
+	_pool_mesh = PlaneMesh.new(); _pool_mesh.size = Vector2(7.0, 7.0)
+
+func _get_box(sz: Vector3, mat: Material) -> BoxMesh:
+	var mid: int = mat.get_instance_id() if mat != null else 0
+	var key: String = "%d_%d_%d_%d" % [roundi(sz.x * 100.0), roundi(sz.y * 100.0), roundi(sz.z * 100.0), mid]
+	if not _box_cache.has(key):
+		var b := BoxMesh.new(); b.size = sz; b.material = mat; _box_cache[key] = b
+	return _box_cache[key]
 
 func _build_horizon_ring() -> void:
 	_horizon_ring = Node3D.new(); add_child(_horizon_ring)
@@ -40,20 +57,19 @@ func get_surface_grip(pos: Vector3, wetness: float) -> float:
 
 func ensure_chunk_at(pos: Vector3) -> void:
 	var cc := Vector2i(floori((pos.x + 250.0) / 500.0), floori((pos.z + 250.0) / 500.0))
-	last_c = cc
-	_build_chunk(cc)
-	_refresh_needed(cc)
-	while not build_queue.is_empty():
-		_build_chunk(build_queue.pop_front())
+	last_c = cc; _build_chunk(cc); _refresh_needed(cc, pos); _build_cd = 0.0
 
-func _refresh_needed(cc: Vector2i) -> void:
+func _refresh_needed(cc: Vector2i, focus_pos: Vector3 = Vector3.ZERO) -> void:
 	var keep: Dictionary = {}
 	for dx in range(-1, 2):
 		for dz in range(-1, 2):
 			var key := Vector2i(cc.x + dx, cc.y + dz); keep[key] = true
+			unload_queue.erase(key)
 			if not chunks.has(key) and not build_queue.has(key): build_queue.append(key)
 	for k: Vector2i in chunks.keys():
-		if not keep.has(k): (chunks[k] as Node3D).queue_free(); chunks.erase(k); _prune_hooks()
+		if not keep.has(k) and not unload_queue.has(k): unload_queue.append(k)
+	var fx := Vector2(focus_pos.x, focus_pos.z)
+	build_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Vector2(float(a.x) * 500.0, float(a.y) * 500.0).distance_squared_to(fx) < Vector2(float(b.x) * 500.0, float(b.y) * 500.0).distance_squared_to(fx))
 
 func _prune_hooks() -> void:
 	for arr_k in ["toll_gates", "showrooms"]:
@@ -89,9 +105,23 @@ func _build_chunk(key: Vector2i) -> void:
 
 func step(delta: float, veh, kmh: float) -> String:
 	var pos: Vector3 = veh.global_position; _horizon_ring.global_position = Vector3(pos.x, 0.0, pos.z)
+	var vel: Vector3 = veh.linear_velocity if veh is RigidBody3D else Vector3.ZERO
+	var look_pos: Vector3 = pos + vel * 5.0
 	var cc := Vector2i(floori((pos.x + 250.0) / 500.0), floori((pos.z + 250.0) / 500.0))
-	if cc != last_c: last_c = cc; _refresh_needed(cc)
-	if not build_queue.is_empty(): _build_chunk(build_queue.pop_front())
+	if cc != last_c: last_c = cc; _refresh_needed(cc, look_pos); _build_cd = 0.0
+	if not unload_queue.is_empty():
+		var uk: Vector2i = unload_queue.pop_front()
+		if (absi(uk.x - last_c.x) > 1 or absi(uk.y - last_c.y) > 1) and chunks.has(uk):
+			(chunks[uk] as Node3D).queue_free(); chunks.erase(uk); _prune_hooks()
+	if not chunks.has(cc): _build_chunk(cc)
+	elif not build_queue.is_empty():
+		_build_cd -= delta
+		if _build_cd <= 0.0:
+			var fx := Vector2(look_pos.x, look_pos.z)
+			build_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Vector2(float(a.x) * 500.0, float(a.y) * 500.0).distance_squared_to(fx) < Vector2(float(b.x) * 500.0, float(b.y) * 500.0).distance_squared_to(fx))
+			var nk: Vector2i = build_queue.pop_front()
+			if not chunks.has(nk) and absi(nk.x - last_c.x) <= 1 and absi(nk.y - last_c.y) <= 1:
+				_build_chunk(nk); _build_cd = 0.22
 	for sh in hooks["showrooms"]:
 		if is_instance_valid(sh): (sh as Node3D).rotation.y += delta * 0.65
 	for tg in hooks["toll_gates"]:
@@ -110,9 +140,8 @@ func step(delta: float, veh, kmh: float) -> String:
 	return ""
 
 func add_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
-	var mi := MeshInstance3D.new(); var bm_x := BoxMesh.new(); bm_x.size = sz; bm_x.material = mat
-	mi.mesh = bm_x; mi.position = pos; mi.rotation_degrees = rot
-	if sz.x > 16.0 or sz.z > 40.0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := MeshInstance3D.new(); mi.mesh = _get_box(sz, mat); mi.position = pos; mi.rotation_degrees = rot
+	if sz.y < 0.35 or sz.x > 14.0 or sz.z > 24.0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 
 func add_solid_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
@@ -133,9 +162,9 @@ func add_road(parent: Node3D, pos: Vector3, size: Vector3, curb_gaps: Array = []
 				add_box(sb, Vector3(1.8, 0.22, lz), Vector3(cx, 0.06, cz), pbr.curb); add_box(sb, Vector3(1.4, 0.06, lz), Vector3(cx + sd * 1.6, 0.0, cz), pbr.gravel)
 	var dashes: int = int(size.z / 16.0)
 	if dashes > 0 and size.x < 40.0:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; var dm := BoxMesh.new(); dm.size = Vector3(0.28, 0.02, 5.5); mm.mesh = dm; mm.instance_count = dashes
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _dash_mesh; mm.instance_count = dashes
 		for i in dashes: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(0, top_y + 0.004, -size.z * 0.5 + 8.0 + i * 16.0)))
-		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = pbr.line_yellow; sb.add_child(mmi)
+		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = pbr.line_yellow; mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mmi.visibility_range_end = 300.0; sb.add_child(mmi)
 	parent.add_child(sb)
 
 func scatter_trees_and_lamps(parent: Node3D, ox: float, oz: float, z0: float, z1: float, with_lamps: bool) -> void:
@@ -150,8 +179,8 @@ func scatter_trees_and_lamps(parent: Node3D, ox: float, oz: float, z0: float, z1
 			for r_y in [0.0, 1.1, 2.2]:
 				var ls: float = sc * 1.9; lf_xfs.append(Transform3D(Basis(Vector3.UP, r_y).scaled(Vector3(ls, ls * 0.9, ls)), p + Vector3(0, 3.8 * sc, 0)))
 				lf_c.append(greens[rng.randi() % 3]); lf_cu.append(Color(rng.randf(), 0, 0, 0))
-	var tm := CylinderMesh.new(); tm.top_radius = 0.14; tm.bottom_radius = 0.28; tm.height = 3.4; _mm(parent, tm, pbr.wood, tr_xfs)
-	var qm := QuadMesh.new(); qm.size = Vector2(1.4, 1.4); _mm(parent, qm, pbr.foliage_mat, lf_xfs, lf_c, lf_cu)
+	_mm(parent, _trunk_mesh, pbr.wood, tr_xfs, [], [], false, 320.0)
+	_mm(parent, _leaf_mesh, pbr.foliage_mat, lf_xfs, lf_c, lf_cu, true, 300.0)
 	if with_lamps:
 		var pl_xfs: Array[Transform3D] = []; var hd_xfs: Array[Transform3D] = []; var pool_xfs: Array[Transform3D] = []
 		for z in range(int(z0), int(z1), 44):
@@ -161,11 +190,11 @@ func scatter_trees_and_lamps(parent: Node3D, ox: float, oz: float, z0: float, z1
 				pl_xfs.append(Transform3D(Basis(), Vector3(ox + sx, 3.2, oz + float(z))))
 				hd_xfs.append(Transform3D(Basis(), Vector3(ox + sx + d * 1.6, 6.2, oz + float(z))))
 				pool_xfs.append(Transform3D(Basis(), Vector3(ox + sx + d * 2.4, 0.135, oz + float(z))))
-		var pm := CylinderMesh.new(); pm.top_radius = 0.08; pm.bottom_radius = 0.14; pm.height = 6.4; _mm(parent, pm, bm.metal_mat, pl_xfs)
-		var hm := BoxMesh.new(); hm.size = Vector3(0.65, 0.14, 0.32); _mm(parent, hm, pbr.lamp_head_mat, hd_xfs)
-		var plm := PlaneMesh.new(); plm.size = Vector2(7.0, 7.0); _mm(parent, plm, pbr.lamp_pool_mat, pool_xfs)
+		_mm(parent, _pole_mesh, bm.metal_mat, pl_xfs, [], [], false, 300.0)
+		_mm(parent, _head_mesh, pbr.lamp_head_mat, hd_xfs, [], [], true, 240.0)
+		_mm(parent, _pool_mesh, pbr.lamp_pool_mat, pool_xfs, [], [], true, 220.0)
 
-func _mm(parent: Node3D, m: Mesh, mat: Material, xfs: Array[Transform3D], cols: Array = [], cust: Array = []) -> void:
+func _mm(parent: Node3D, m: Mesh, mat: Material, xfs: Array[Transform3D], cols: Array = [], cust: Array = [], no_shadow: bool = false, vis_end: float = 0.0) -> void:
 	if xfs.is_empty(): return
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = not cols.is_empty(); mm.use_custom_data = not cust.is_empty(); mm.mesh = m; mm.instance_count = xfs.size()
@@ -173,4 +202,7 @@ func _mm(parent: Node3D, m: Mesh, mat: Material, xfs: Array[Transform3D], cols: 
 		mm.set_instance_transform(i, xfs[i])
 		if mm.use_colors: mm.set_instance_color(i, cols[i])
 		if mm.use_custom_data: mm.set_instance_custom_data(i, cust[i])
-	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = mat; parent.add_child(mmi)
+	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.material_override = mat
+	if no_shadow: mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if vis_end > 0.0: mmi.visibility_range_end = vis_end
+	parent.add_child(mmi)
