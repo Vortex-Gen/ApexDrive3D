@@ -1,0 +1,2 @@
+Car Concept model (Khronos glTF Sample Assets), CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ - modified: wheels animated, size/position fitted. Khronos logos excluded.
+Engine loop by domasx2 (opengameart.org), CC0.

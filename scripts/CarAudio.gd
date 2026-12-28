@@ -64,7 +64,16 @@ func play_bump() -> void:
         bump_p.pitch_scale = randf_range(0.85, 1.15)
         bump_p.play()
 
+var _real_done := false
+func _use_real_engine() -> void:
+    _real_done = true
+    if not ResourceLoader.exists("res://assets/audio/engine.wav"): return
+    var w: AudioStreamWAV = load("res://assets/audio/engine.wav").duplicate()
+    w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate)
+    eng_low.stream = w; eng_low.play()
+
 func update_audio(rpm: float, gas: float, kmh: float, slip: float, blink_on: bool, horn_held: bool, max_rpm: float = 7200.0) -> void:
+    if not _real_done: _use_real_engine()
     var norm: float = clampf((rpm - 850.0) / maxf(1000.0, max_rpm - 850.0), 0.0, 1.0)
     eng_low.pitch_scale = lerpf(0.75, 2.25, norm); eng_low.volume_db = lerpf(-13.0, -9.0, clampf(gas * 0.5 + norm * 0.5, 0.0, 1.0))
     eng_hi.pitch_scale = lerpf(0.70, 2.35, norm); eng_hi.volume_db = lerpf(-34.0, -8.0, norm)

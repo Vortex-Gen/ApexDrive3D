@@ -1,5 +1,7 @@
 extends VehicleBody3D
 
+signal impact_hit(strength: float, hit_pos: Vector3)
+
 const BikeVisualsClass = preload("res://scripts/BikeVisuals.gd")
 const BikeAudioClass = preload("res://scripts/BikeAudio.gd")
 const LightConeClass = preload("res://scripts/LightCone.gd")
@@ -15,11 +17,11 @@ var lean_deg: float = 0.0; var light_mode: int = 0; var lights_on: bool = false
 var ind_left: bool = false; var ind_right: bool = false; var hazard_on: bool = false
 var wipers_on: bool = false; var horn_on: bool = false; var abs_active: bool = false; var slip_amount: float = 0.0
 var vehicle_class: String = "BIKE"; var surface_grip_mult: float = 1.0; var tune := {"stage": 0, "susp_h": 0.0, "paint_i": -1}
-var _lcone; var _ind_t: float = 0.0; var _nos_pts: CPUParticles3D
+var _lcone; var _ind_t: float = 0.0; var _nos_pts: CPUParticles3D; var _rev_hold_t: float = 0.0; var _prev_vel := Vector3.ZERO; var _hit_cd: float = 0.0
 const GEAR_RATIOS := {1: 3.1, 2: 2.1, 3: 1.5, 4: 1.12, 5: 0.88}
 
 func _ready() -> void:
-	collision_layer = 2; collision_mask = 1 | 2
+	collision_layer = 2; collision_mask = 1 | 2; contact_monitor = true; max_contacts_reported = 4
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0.0, -0.25, 0.0)
 	var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(0.56, 0.85, 2.05)
 	cs.shape = bs; cs.position = Vector3(0, 0.58, 0); add_child(cs)
@@ -90,8 +92,10 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 	if nos_active and can_drive and nos_fuel > 0.0 and gas > 0.1: nos_fuel = maxf(0.0, nos_fuel - delta * 24.0)
 	else: nos_active = false; nos_fuel = minf(100.0, nos_fuel + delta * 3.5)
 	if _nos_pts: _nos_pts.emitting = nos_active
+	if brk > 0.25 and absf(fwd_vel) < 0.6: _rev_hold_t += delta
+	else: _rev_hold_t = 0.0
 	if auto_gear:
-		if brk > 0.1 and fwd_vel < 1.0: gear = -1
+		if _rev_hold_t > 0.18 and gear >= 0: gear = -1
 		elif gear <= 0 and gas > 0.1: gear = 1
 		elif gear > 0:
 			if speed_kmh > 36.0 and gear == 1: gear = 2
@@ -108,7 +112,8 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 		if car_audio and engine_running: car_audio.play_shift()
 	var tgt_rpm: float = clampf(1200.0 + speed_kmh * 62.0 * maxf(0.7, ratio * 0.55) + gas * (max_rpm * 0.22), 1100.0, max_rpm) if engine_running else 0.0
 	rpm = move_toward(rpm, tgt_rpm, delta * 6000.0)
-	rear_wheel.wheel_friction_slip = 1.4 if handbrake else float(spec["grip"]) * surface_grip_mult
+	front_wheel.wheel_friction_slip = (float(spec["grip"]) + 0.2) * surface_grip_mult
+	rear_wheel.wheel_friction_slip = (1.4 if handbrake else float(spec["grip"])) * surface_grip_mult
 	if handbrake: front_wheel.brake = 0.0; rear_wheel.brake = 14.0; engine_force = 0.0
 	elif brk > 0.1 and fwd_vel > 1.2 and gear >= 0: engine_force = 0.0; front_wheel.brake = 11.0 * brk; rear_wheel.brake = 5.0 * brk
 	elif can_drive and gear == -1 and (brk > 0.1 or (not auto_gear and gas > 0.1)): front_wheel.brake = 0.0; rear_wheel.brake = 0.0; engine_force = -320.0 * (gas if not auto_gear else brk)
@@ -116,7 +121,15 @@ func drive_step(delta: float, steer_in: float, gas: float, brk: float, handbrake
 		front_wheel.brake = 0.0; rear_wheel.brake = 0.0; engine_force = float(spec["torque"]) * stage_m * ratio * gas
 		fuel = maxf(0.0, fuel - gas * delta * 0.025)
 		if speed_kmh < 45.0 and gear == 1: apply_torque(-global_transform.basis.x * 165.0 * gas)
+	elif speed_kmh < 1.5 and gas < 0.05 and brk < 0.05: engine_force = 0.0; front_wheel.brake = 8.0; rear_wheel.brake = 10.0
 	else: engine_force = 0.0; front_wheel.brake = 0.6; rear_wheel.brake = 0.8
+	var v_len: float = linear_velocity.length()
+	apply_central_force(-linear_velocity * v_len * 0.22 + Vector3(0.0, -v_len * v_len * 0.14, 0.0))
+	var accel_local := (linear_velocity - _prev_vel) / maxf(delta, 0.001); _prev_vel = linear_velocity
+	body_root.rotation.x = lerpf(body_root.rotation.x, clampf(-accel_local.dot(global_transform.basis.z) * 0.003, -0.06, 0.06), clampf(delta * 8.0, 0.0, 1.0))
+	_hit_cd = maxf(0.0, _hit_cd - delta)
+	if _hit_cd <= 0.0 and accel_local.length() > 30.0 and (get_contact_count() > 0 or v_len > 3.0):
+		_hit_cd = 0.28; impact_hit.emit(clampf((accel_local.length() - 30.0) / 55.0, 0.15, 1.0), to_global(Vector3(0, 0.5, 0.8)))
 	bv.brake_mat.emission_energy_multiplier = 3.2 if (brk > 0.1 or handbrake) else 0.45
 	_ind_t += delta * 4.5; var blink_b: bool = (int(_ind_t) % 2 == 0); var blink: float = 3.2 if blink_b else 0.0
 	var sl: bool = ind_left or hazard_on; var sr: bool = ind_right or hazard_on

@@ -26,13 +26,16 @@ func _draw() -> void:
     draw_line(rc, rc + Vector2(0, -10), Color.WHITE, 2.0)
     if wheel_mode:
         var wc := wheel_rect.get_center(); var wr: float = wheel_rect.size.x * 0.44
-        draw_arc(wc, wr, 0, TAU, 28, Color(0.18, 0.22, 0.28, 0.85), 14.0)
-        draw_arc(wc, wr, 0, TAU, 28, Color(0.35, 0.70, 0.95, 0.55), 2.0)
-        var mk := wc + Vector2(sin(wheel_angle), -cos(wheel_angle)) * wr
-        draw_circle(mk, 7.0, Color(0.95, 0.22, 0.18))
-        var sp := Vector2(cos(wheel_angle), sin(wheel_angle)) * (wr - 8.0)
-        draw_line(wc - sp, wc + sp, Color(0.65, 0.72, 0.82, 0.8), 6.0)
-        draw_circle(wc, 16.0, Color(0.10, 0.14, 0.20, 0.92))
+        draw_set_transform(wc, wheel_angle, Vector2.ONE)
+        for d in [PI * 0.5, 0.0, PI]:
+            draw_line(Vector2.ZERO, Vector2.from_angle(d) * wr, Color(0.55, 0.58, 0.63), 20.0, true)
+        draw_arc(Vector2.ZERO, wr, 0, TAU, 64, Color(0.07, 0.06, 0.06), 30.0, true)
+        draw_arc(Vector2.ZERO, wr + 14.0, 0, TAU, 64, Color(0.45, 0.47, 0.52), 2.0, true)
+        draw_arc(Vector2.ZERO, wr - 9.0, 0, TAU, 64, Color(0.75, 0.55, 0.30, 0.7), 1.5, true)
+        draw_arc(Vector2.ZERO, wr, -PI * 0.54, -PI * 0.46, 8, Color(0.95, 0.2, 0.15), 30.0, true)
+        draw_circle(Vector2.ZERO, 36.0, Color(0.10, 0.11, 0.13))
+        draw_arc(Vector2.ZERO, 26.0, 0, TAU, 32, Color(0.75, 0.77, 0.82), 3.0, true)
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _to_radar(wp: Vector3, rc: Vector2, _rad: float, sc: float) -> Vector2:
     var d := Vector2(wp.x - veh_pos.x, wp.z - veh_pos.z) * sc

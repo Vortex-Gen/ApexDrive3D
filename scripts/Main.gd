@@ -21,6 +21,7 @@ const MonetClass = preload("res://scripts/MonetizationManager.gd")
 const ProfClass = preload("res://scripts/ProfilerHud.gd")
 const RealHudClass = preload("res://scripts/RealCarHud.gd")
 const CamRigClass = preload("res://scripts/CameraRig.gd")
+const VfxClass = preload("res://scripts/VfxPool.gd")
 const WalkerClass = preload("res://scripts/PlayerWalker.gd")
 const StoreClass = preload("res://scripts/GarageStoreUI.gd")
 const JobsClass = preload("res://scripts/JobsManager.gd")
@@ -28,7 +29,7 @@ const SpecClass = preload("res://scripts/VehicleSpec.gd")
 
 var world_stream; var car; var bike; var active_veh; var is_bike: bool = false; var walker
 var env_mgr; var sig_mgr; var hum_sys; var traffic_ai; var skid_pool; var loc; var judge; var acad
-var radar; var acad_ui; var real_hud; var cam_rig; var store_ui; var jobs_mgr
+var radar; var acad_ui; var real_hud; var cam_rig; var vfx_pool; var store_ui; var jobs_mgr
 var net_cli; var upd; var bill_mgr; var monet; var prof_hud; var grade_mat: ShaderMaterial
 var last_lesson_idx: int = 0; var steer_mode: int = 0; var td_timer: float = 0.0; var td_id: String = ""
 var cam: Camera3D; var sun: DirectionalLight3D; var world_env: WorldEnvironment
@@ -37,21 +38,25 @@ var menu_panel: Panel; var room_edit: LineEdit; var touches: Dictionary = {}; va
 var mode_btn: Button; var cam_btn: Button; var veh_btn: Button; var str_btn: Button
 var orb_btn: Button; var env_btn: Button; var qual_btn: Button; var net_btn: Button
 var sb_normal: StyleBoxFlat; var sb_pressed: StyleBoxFlat
-var whl_tid: int = -1; var whl_steer: float = 0.0; var _prev_vy: float = 0.0; var qual_idx: int = 1
+var crash = preload("res://scripts/CrashFx.gd").new()
+var whl_tid: int = -1; var whl_rot: float = 0.0; var whl_prev: float = 0.0; var _prev_vy: float = 0.0; var qual_idx: int = 1
 
 func _ready() -> void:
 	pbr = PbrClass.new(); cam_rig = CamRigClass.new(); _setup_sky()
 	world_stream = WorldClass.new(); world_stream.pbr = pbr; add_child(world_stream)
 	car = CarClass.new(); car.pbr_ref = pbr; car.position = Vector3(-4.8, 1.1, -48); add_child(car)
 	bike = BikeClass.new(); bike.pbr_ref = pbr; bike.position = Vector3(5, 1.1, -48); bike.freeze = true; bike.visible = false; add_child(bike)
-	var rp := ReflectionProbe.new(); rp.size = Vector3(90, 40, 90); rp.box_projection = true; rp.update_mode = ReflectionProbe.UPDATE_ONCE; rp.position = Vector3(0, 4, 0); car.add_child(rp)
-    active_veh = car; walker = WalkerClass.new(); add_child(walker)
+	var rp := ReflectionProbe.new(); rp.name = "EnvProbe"; rp.size = Vector3(110, 45, 110); rp.box_projection = true; rp.update_mode = ReflectionProbe.UPDATE_ALWAYS; rp.position = Vector3(0, 4, 0); add_child(rp)
+	active_veh = car; walker = WalkerClass.new(); add_child(walker)
 	cam = Camera3D.new(); cam.position = Vector3(-4.8, 4.0, -56.0); cam.near = 0.08; cam.far = 900.0; cam.fov = 60.0; cam.current = true; add_child(cam)
 	env_mgr = EnvMgrClass.new(); add_child(env_mgr); env_mgr.setup(sun, world_env, pbr, cam)
 	sig_mgr = SigMgrClass.new(); add_child(sig_mgr)
 	hum_sys = HumSysClass.new(); hum_sys.signal_mgr = sig_mgr; hum_sys.env_mgr = env_mgr; add_child(hum_sys)
 	traffic_ai = TrafficClass.new(); traffic_ai.signal_mgr = sig_mgr; traffic_ai.env_mgr = env_mgr; traffic_ai.pbr = pbr; add_child(traffic_ai)
-	skid_pool = SkidClass.new(); add_child(skid_pool); loc = LocClass.new(); add_child(loc)
+	skid_pool = SkidClass.new(); add_child(skid_pool); vfx_pool = VfxClass.new(); add_child(vfx_pool)
+	car.impact_hit.connect(_on_veh_impact)
+	bike.impact_hit.connect(_on_veh_impact)
+	loc = LocClass.new(); add_child(loc)
 	car.apply_tuning(loc.get_tuning(car.spec_id)); bike.apply_tuning(loc.get_tuning(bike.spec_id))
 	judge = JudgeClass.new(); acad = AcadClass.new(); add_child(acad)
 	jobs_mgr = JobsClass.new(); add_child(jobs_mgr); net_cli = NetClass.new(); add_child(net_cli)
@@ -63,6 +68,18 @@ func _ready() -> void:
 	acad.lesson_finished.connect(func(ok, sc, tk, rw): loc.coins += rw; loc.xp += rw; loc.save_all(); acad_ui.show_result(ok, sc, tk, rw, judge.log_items))
 	jobs_mgr.job_finished.connect(func(t, c, x): loc.coins += c; loc.xp += x; loc.save_all(); _show_toast("%s +%dC +%dXP" % [t, c, x]))
 	get_viewport().size_changed.connect(_on_resize); _setup_hud(); _apply_quality(1)
+	steer_mode = 1; radar.wheel_mode = true; real_hud.steer_mode = 1; str_btn.text = "STR: WHL"
+	var ex = preload("res://scripts/Extras.gd").new(); real_hud.get_parent().add_child(ex); ex.setup(self)
+	var up = preload("res://scripts/Upgrade.gd").new(); add_child(up); up.setup(self)
+	add_child(crash); hud_lbl.get_parent().visible = false
+	for n in real_hud.get_parent().get_children():
+		if n is Button: real_hud.iconize(n)
+
+func _on_veh_impact(st: float, pos: Vector3) -> void:
+	cam_rig.add_trauma(st)
+	vfx_pool.spawn_impact(pos, st)
+	if active_veh and active_veh.car_audio:
+		active_veh.car_audio.play_bump()
 
 func _setup_sky() -> void:
 	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-42, 36, 0); sun.light_color = Color(1.0, 0.96, 0.88); sun.light_energy = 1.28
@@ -79,10 +96,13 @@ func _setup_sky() -> void:
 func _on_resize() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	if real_hud: real_hud.setup_layout(vp)
-	if radar: radar.wheel_rect = Rect2(36, vp.y - 196, 175, 175)
+	if radar: radar.wheel_rect = Rect2(20, vp.y - 290, 270, 270)
 func _apply_quality(idx: int) -> void:
 	qual_idx = idx; sun.directional_shadow_max_distance = [55.0, 85.0, 120.0][idx]
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][idx]
+	if grade_mat:
+		grade_mat.set_shader_parameter("bloom_strength", [0.0, 0.24, 0.34][idx])
+		grade_mat.set_shader_parameter("blur_enable", 0.0 if idx == 0 else 1.0)
 	if qual_btn: qual_btn.text = "QUAL: %s" % ["LOW", "MED", "HIGH"][idx]
 func _show_toast(msg: String) -> void: toast_lbl.text = msg; toast_lbl.visible = true; toast_t = 2.6
 func _make_style(bg: Color, border: Color, bw: int = 2, rad: int = 12) -> StyleBoxFlat:
@@ -94,7 +114,7 @@ func _make_tap_btn(parent: Node, txt: String, pos: Vector2, sz: Vector2, cb: Cal
 	b.pressed.connect(cb); parent.add_child(b); return b
 
 func _equip_vehicle(want_bike: bool, id: String, spawn_move: bool = false) -> void:
-	if walker.active: walker.set_active(false)
+	if walker.active: walker.set_active(false); real_hud.on_foot = false; radar.wheel_mode = (steer_mode == 1)
 	var old_p: Vector3 = active_veh.global_position + Vector3(0, 0.6, 0); var old_r := Vector3(0, active_veh.rotation.y, 0)
 	active_veh.set_horn(false); active_veh.freeze = true; active_veh.visible = false; active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
 	is_bike = want_bike; active_veh = bike if is_bike else car
@@ -107,18 +127,23 @@ func _toggle_walk() -> void:
 	if not walker.active:
 		active_veh.set_horn(false); active_veh.brake = 35.0; active_veh.engine_force = 0.0
 		walker.set_active(true, active_veh.to_global(Vector3(1.7, 0.1, 0.0)), active_veh.rotation.y)
-		real_hud.on_foot = true; _show_toast("ON FOOT: WALK TO CAR/BIKE OR SHOWROOM")
+		real_hud.on_foot = true; radar.wheel_mode = false; whl_tid = -1; whl_rot = 0.0; _show_toast("ON FOOT: WALK TO CAR/BIKE OR SHOWROOM")
 	else:
 		var d: float = walker.global_position.distance_to(active_veh.global_position)
-		if d < 6.0: walker.set_active(false); real_hud.on_foot = false
+		if d < 6.0: walker.set_active(false); real_hud.on_foot = false; radar.wheel_mode = (steer_mode == 1)
 		else: _show_toast("WALK CLOSER TO VEHICLE (%.0fm)" % d)
+
+func _teleport_veh(pos: Vector3, rot_y: float = 0.0) -> void:
+	world_stream.ensure_chunk_at(pos)
+	active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
+	active_veh.position = pos; active_veh.rotation = Vector3(0, rot_y, 0); active_veh.reset_physics_interpolation()
 
 func _start_lesson(idx: int) -> void:
 	last_lesson_idx = idx; jobs_mgr.stop_job(); var l: Dictionary = acad.start_lesson(idx)
+	world_stream.ensure_chunk_at(l["spawn"])
 	_equip_vehicle(l["veh"] == "BIKE", bike.spec_id if l["veh"] == "BIKE" else car.spec_id, true)
-	active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO
-	active_veh.position = l["spawn"]; active_veh.rotation = Vector3(0, l["rot"], 0); active_veh.reset_physics_interpolation()
-	env_mgr.apply_preset(l["env"]); env_btn.text = env_mgr.NAMES[l["env"]]; judge.reset(); _show_toast(loc.tr_key(l["key"]))
+	_teleport_veh(l["spawn"], float(l["rot"]))
+	car.selector = "D"; env_mgr.apply_preset(l["env"]); env_btn.text = env_mgr.NAMES[l["env"]]; judge.reset(); _show_toast(loc.tr_key(l["key"]))
 
 func _setup_hud() -> void:
 	var gcl := CanvasLayer.new(); gcl.layer = 1; add_child(gcl)
@@ -127,7 +152,7 @@ func _setup_hud() -> void:
 	var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl); var vp: Vector2 = get_viewport().get_visible_rect().size
 	real_hud = RealHudClass.new(); real_hud.setup_layout(vp); cl.add_child(real_hud)
 	radar = RadarClass.new(); radar.set_anchors_preset(Control.PRESET_FULL_RECT); radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	radar.wheel_rect = Rect2(36, vp.y - 196, 175, 175); cl.add_child(radar)
+	radar.wheel_rect = Rect2(20, vp.y - 290, 270, 270); cl.add_child(radar)
 	prof_hud = ProfClass.new(); prof_hud.world_ref = world_stream; cl.add_child(prof_hud)
 	sb_normal = _make_style(Color(0.05, 0.07, 0.11, 0.78), Color(0.32, 0.65, 0.90, 0.45), 2, 12)
 	sb_pressed = _make_style(Color(0.12, 0.28, 0.44, 0.90), Color(0.45, 0.88, 1.0, 0.88), 2, 12)
@@ -161,9 +186,9 @@ func _build_menu_and_modals(cl: CanvasLayer, vp: Vector2) -> void:
 	_make_tap_btn(menu_panel, "JOB: POLICE", Vector2(168, 252), Vector2(144, 40), func(): menu_panel.visible = false; _equip_vehicle(false, "POLICE"); _show_toast(jobs_mgr.start_job("POLICE")))
 	_make_tap_btn(menu_panel, "LANG", Vector2(14, 300), Vector2(144, 40), func(): menu_panel.visible = false; acad_ui.lang_panel.visible = true)
 	_make_tap_btn(menu_panel, "QA FPS", Vector2(168, 300), Vector2(144, 40), func(): prof_hud.visible = not prof_hud.visible)
-	_make_tap_btn(menu_panel, "RESET CAR", Vector2(14, 348), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.angular_velocity = Vector3.ZERO; active_veh.rotation = Vector3.ZERO; active_veh.position = Vector3(-4.8, 1.2, -48); active_veh.reset_physics_interpolation())
-	_make_tap_btn(menu_panel, "TP: CITY", Vector2(14, 396), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.position = Vector3(-4.8, 1.2, -520); active_veh.reset_physics_interpolation(); menu_panel.visible = false)
-	_make_tap_btn(menu_panel, "TP: GHATS", Vector2(168, 396), Vector2(144, 40), func(): active_veh.linear_velocity = Vector3.ZERO; active_veh.position = Vector3(500, 1.2, 265); active_veh.reset_physics_interpolation(); menu_panel.visible = false)
+	_make_tap_btn(menu_panel, "RESET CAR", Vector2(14, 348), Vector2(144, 40), func(): _teleport_veh(Vector3(-4.8, 1.2, -48), 0.0))
+	_make_tap_btn(menu_panel, "TP: CITY", Vector2(14, 396), Vector2(144, 40), func(): _teleport_veh(Vector3(-4.8, 1.2, -520), 0.0); menu_panel.visible = false)
+	_make_tap_btn(menu_panel, "TP: GHATS", Vector2(168, 396), Vector2(144, 40), func(): _teleport_veh(Vector3(500, 1.2, 265), 0.0); menu_panel.visible = false)
 	_make_tap_btn(menu_panel, "CLOSE", Vector2(168, 348), Vector2(144, 40), func(): menu_panel.visible = false)
 	store_ui = StoreClass.new(); add_child(store_ui); store_ui.setup(loc)
 	store_ui.vehicle_picked.connect(func(ib, id): _equip_vehicle(ib, id))
@@ -194,6 +219,12 @@ func _handle_icon_tap(pos: Vector2) -> bool:
 	if real_hud.walk_rect.has_point(pos): _toggle_walk(); return true
 	if walker.active: return false
 	if real_hud.eng_rect.has_point(pos): active_veh.toggle_engine(); return true
+	if real_hud.show_sel:
+		for k in real_hud.sel_rects:
+			if (real_hud.sel_rects[k] as Rect2).has_point(pos):
+				var m: String = car.set_selector(k)
+				if m != "": _show_toast(m)
+				return true
 	var ir: Dictionary = real_hud.icon_rects
 	if (ir["ind_l"] as Rect2).has_point(pos): active_veh.ind_left = not active_veh.ind_left; active_veh.ind_right = false if active_veh.ind_left else active_veh.ind_right; return true
 	if (ir["ind_r"] as Rect2).has_point(pos): active_veh.ind_right = not active_veh.ind_right; active_veh.ind_left = false if active_veh.ind_right else active_veh.ind_left; return true
@@ -208,15 +239,15 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			if _handle_icon_tap(event.position): return
 			if steer_mode == 1 and not walker.active and radar.wheel_rect.grow(16.0).has_point(event.position):
-				whl_tid = event.index; whl_steer = clampf(-(event.position - radar.wheel_rect.get_center()).x / 72.0, -1.0, 1.0)
+				whl_tid = event.index; whl_prev = (event.position - radar.wheel_rect.get_center()).angle()
 			elif _is_ui_zone(event.position): touches[event.index] = event.position
 			elif cam_rig.orbit_tid == -1: cam_rig.orbit_tid = event.index; cam_rig.orbit_idle_t = 0.0
 		else:
 			touches.erase(event.index)
-			if event.index == whl_tid: whl_tid = -1; whl_steer = 0.0
+			if event.index == whl_tid: whl_tid = -1
 			if event.index == cam_rig.orbit_tid: cam_rig.orbit_tid = -1; cam_rig.orbit_idle_t = 0.0
 	elif event is InputEventScreenDrag:
-		if event.index == whl_tid: whl_steer = clampf(-(event.position - radar.wheel_rect.get_center()).x / 72.0, -1.0, 1.0)
+		if event.index == whl_tid: _turn_wheel(event.position)
 		elif event.index == cam_rig.orbit_tid:
 			if active_veh.cam_mode == 2 and not walker.active:
 				cam_rig.cockpit_yaw = clampf(cam_rig.cockpit_yaw - event.relative.x * 0.006, -1.35, 1.35)
@@ -224,6 +255,19 @@ func _input(event: InputEvent) -> void:
 			else:
 				cam_rig.orbit_yaw -= event.relative.x * 0.007; cam_rig.orbit_pitch = clampf(cam_rig.orbit_pitch + event.relative.y * 0.005, 0.06, 0.85); cam_rig.orbit_idle_t = 0.0
 		elif touches.has(event.index): touches[event.index] = event.position
+
+func _turn_wheel(pos: Vector2) -> void:
+	var v: Vector2 = pos - radar.wheel_rect.get_center()
+	if v.length() < 18.0: return
+	var a: float = v.angle()
+	whl_rot = clampf(whl_rot + wrapf(a - whl_prev, -PI, PI), -2.4, 2.4)
+	whl_prev = a
+
+func _pedal(r: Rect2) -> float:
+	var best: float = 0.0
+	for p: Vector2 in touches.values():
+		if r.has_point(p): best = maxf(best, clampf((r.end.y - p.y) / (r.size.y * 0.75), 0.25, 1.0))
+	return best
 
 func _rect_held(r: Rect2) -> bool:
 	for p: Vector2 in touches.values():
@@ -243,21 +287,26 @@ func _physics_process(delta: float) -> void:
 	var nos_h: bool = Input.is_key_pressed(KEY_SHIFT) or _rect_held(real_hud.nos_rect)
 	var hrn_h: bool = Input.is_key_pressed(KEY_H) or _rect_held(real_hud.icon_rects["horn"])
 	if Input.is_key_pressed(KEY_E) and not walker.active: active_veh.engine_running = true
-	if Input.is_key_pressed(KEY_F): _toggle_walk()
 	var steer: float = (1.0 if l_h else 0.0) - (1.0 if r_h else 0.0)
+	crash.step(active_veh, cam, delta)
 	if walker.active:
 		walker.step_walk(delta, steer, 1.0 if g_h else (-1.0 if b_h else 0.0), hb_h)
 		real_hud.held_map = {"gas": g_h, "brk": b_h, "hb": hb_h, "left": l_h, "right": r_h, "horn": false, "nos": false}
 		env_mgr.step(delta, qual_idx); bill_mgr.step(delta); hum_sys.step(delta, walker.global_position, 0.0, false, qual_idx)
 		cam_rig.update_walker_cam(cam, walker, delta); return
-	active_veh.nos_active = nos_h; active_veh.set_horn(hrn_h); car.night_dim = (env_mgr.current_preset == 2)
+	var probe := get_node_or_null("EnvProbe") as Node3D
+	if probe: probe.global_position = active_veh.global_position + Vector3(0, 4.0, 0)
+	active_veh.nos_active = nos_h; active_veh.set_horn(hrn_h)
+	if not is_bike: car.night_dim = (env_mgr.current_preset == 2)
 	if absf(active_veh.linear_velocity.y - _prev_vy) > 1.8 and active_veh.car_audio: active_veh.car_audio.play_bump()
 	_prev_vy = active_veh.linear_velocity.y
 	if active_veh.car_audio: active_veh.car_audio.set_cockpit_muffle(active_veh.cam_mode == 2)
-	if steer_mode == 1 and whl_tid != -1: steer = whl_steer
+	if steer_mode == 1:
+		if whl_tid == -1: whl_rot = move_toward(whl_rot, 0.0, delta * (2.0 + minf(active_veh.linear_velocity.length() * 0.25, 4.0)))
+		if not (l_h or r_h): steer = -whl_rot / 2.4
 	elif steer_mode == 2: steer = clampf(-Input.get_accelerometer().x * 0.22, -1.0, 1.0)
-	radar.wheel_angle = lerpf(radar.wheel_angle, -steer * 1.4, clampf(delta * 10.0, 0.0, 1.0))
-	var kmh: float = active_veh.drive_step(delta, steer, 1.0 if g_h else 0.0, 1.0 if b_h else 0.0, hb_h)
+	radar.wheel_angle = lerpf(radar.wheel_angle, -steer * 2.4, clampf(delta * 10.0, 0.0, 1.0))
+	var kmh: float = active_veh.drive_step(delta, steer, maxf(_pedal(real_hud.gas_rect), 1.0 if g_h and not _rect_held(real_hud.gas_rect) else 0.0), maxf(_pedal(real_hud.brk_rect), 1.0 if b_h and not _rect_held(real_hud.brk_rect) else 0.0), hb_h)
 	var g_txt: String = "R" if active_veh.gear == -1 else ("N" if active_veh.gear == 0 else str(active_veh.gear))
 	mode_btn.text = "GEAR: AUTO" if active_veh.auto_gear else "GEAR: MANUAL"
 	hud_lbl.text = "%d KMH | G:%s | %dC | %s" % [int(kmh), g_txt, loc.coins, world_stream.get_biome_name(active_veh.global_position)]
@@ -265,10 +314,13 @@ func _physics_process(delta: float) -> void:
 	if grade_mat: grade_mat.set_shader_parameter("speed_norm", clampf(kmh / 180.0, 0.0, 1.0))
 	env_mgr.step(delta, qual_idx); bill_mgr.step(delta)
 	real_hud.held_map = {"gas": g_h, "brk": b_h, "hb": hb_h, "left": l_h, "right": r_h, "horn": hrn_h, "nos": nos_h}
-	real_hud.engine_on = active_veh.engine_running; real_hud.nos_fuel = active_veh.nos_fuel
+	real_hud.show_sel = not is_bike and not menu_panel.visible; real_hud.selector = car.selector
+	real_hud.gas_amt = _pedal(real_hud.gas_rect); real_hud.brk_amt = _pedal(real_hud.brk_rect)
+	real_hud.fuel = active_veh.fuel; real_hud.engine_on = active_veh.engine_running; real_hud.nos_fuel = active_veh.nos_fuel
 	real_hud.ind_l = active_veh.ind_left; real_hud.ind_r = active_veh.ind_right; real_hud.hazard = active_veh.hazard_on; real_hud.wipers = active_veh.wipers_on
 	real_hud.light_mode = active_veh.light_mode; real_hud.kmh = kmh; real_hud.rpm = active_veh.rpm; real_hud.max_rpm = active_veh.max_rpm; real_hud.gear_str = g_txt
 	active_veh.surface_grip_mult = world_stream.get_surface_grip(active_veh.global_position, 0.92 if env_mgr.current_preset == 3 else 0.15)
+	vfx_pool.step_vfx(active_veh, is_bike, active_veh.surface_grip_mult, kmh, qual_idx)
 	for msg in [world_stream.step(delta, active_veh, kmh), acad.step(delta, active_veh, judge.score), jobs_mgr.step(delta, active_veh, kmh)]:
 		if msg != "": _show_toast(msg)
 	sig_mgr.step(delta, active_veh.global_position, kmh); judge.step(delta, active_veh, steer, world_stream.get_biome_name(active_veh.global_position), env_mgr.current_preset, traffic_ai.cars)

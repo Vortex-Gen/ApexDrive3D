@@ -38,8 +38,20 @@ void fragment() {
         EMISSION = vec3(0.85, 0.70, 0.40) * lit * 0.22;
     } else {
         float tint = 0.86 + seed * 0.24;
-        ALBEDO = mix(wall_col * tint, frame_col, (f.x < 0.14 || f.x > 0.86) ? 0.35 : 0.0);
+        float brick = step(0.08, fract(tp.y * 4.0)) * step(0.04, fract(tp.x * 2.0 + step(0.5, fract(tp.y * 2.0)) * 0.5));
+        float dirt = 0.75 + 0.25 * smoothstep(0.0, 9.0, world_p.y);
+        ALBEDO = mix(wall_col * tint, frame_col, (f.x < 0.14 || f.x > 0.86) ? 0.35 : 0.0) * (0.82 + 0.18 * brick) * dirt;
+        if (f.y < 0.07) ALBEDO = wall_col * 1.25;
         ROUGHNESS = 0.78 + seed * 0.15;
         METALLIC = 0.04;
+    }
+    if (abs(world_n.y) < 0.7 && world_p.y < 3.6) {
+        float bay = floor(tp.x * 0.22); float fx = fract(tp.x * 0.22);
+        vec3 awn = 0.25 + 0.55 * vec3(hash21(vec2(bay, 1.0)), hash21(vec2(bay, 2.0)), hash21(vec2(bay, 3.0)));
+        bool glass = fx > 0.08 && fx < 0.92 && world_p.y < 2.6;
+        ALBEDO = glass ? vec3(0.05, 0.08, 0.11) : wall_col * 0.5;
+        ROUGHNESS = glass ? 0.06 : 0.8; METALLIC = glass ? 0.5 : 0.0;
+        EMISSION = glass ? vec3(0.9, 0.72, 0.45) * 0.12 * step(world_p.y, 1.9) : vec3(0.0);
+        if (world_p.y > 2.6 && world_p.y < 3.3) ALBEDO = awn * (0.8 + 0.2 * step(0.5, fract(tp.x * 2.0)));
     }
 }

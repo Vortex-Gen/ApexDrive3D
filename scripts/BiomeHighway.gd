@@ -4,8 +4,8 @@ static func build(parent: Node3D, cx: int, cz: int, pbr, bm, props_helper, hooks
     var ox: float = float(cx) * 500.0; var oz: float = float(cz) * 500.0
     props_helper.add_road(parent, Vector3(ox, 0, oz), Vector3(32, 0.12, 500), [[-250.0, 250.0, [-1, 1]]])
     # Leave 18m open merge zone at z=250..268 so flyover exit never hits median wall!
-    var med_z: float = oz + 9.0 if (cx == 0 and cz == 1) else oz
-    var med_len: float = 482.0 if (cx == 0 and cz == 1) else 500.0
+    var med_z: float = oz + 24.0 if (cx == 0 and cz == 1) else oz
+    var med_len: float = 452.0 if (cx == 0 and cz == 1) else 500.0
     props_helper.add_solid_box(parent, Vector3(0.75, 0.85, med_len), Vector3(ox, 0.45, med_z), pbr.concrete)
     for gx in [ox - 16.3, ox + 16.3]:
         props_helper.add_solid_box(parent, Vector3(0.30, 0.72, 500), Vector3(gx, 0.44, oz), bm.metal_mat)

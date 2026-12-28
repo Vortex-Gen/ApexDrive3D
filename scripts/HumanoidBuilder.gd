@@ -59,4 +59,16 @@ static func build_person(seed_i: int) -> Dictionary:
     var leg_r := Node3D.new(); leg_r.position = Vector3(-0.095, 0.88, 0); root.add_child(leg_r)
     _cap(leg_r, 0.068, 0.42, Vector3(0, -0.19, 0), pn); _cap(leg_r, 0.055, 0.42, Vector3(0, -0.58, 0), pn)
     _cap(leg_r, 0.050, 0.22, Vector3(0, -0.82, 0.04), _shoe_sole, Vector3(90, 0, 0))
+    var eye_m := StandardMaterial3D.new(); eye_m.albedo_color = Color(0.05, 0.04, 0.04)
+    for sx in [-1.0, 1.0]:
+        _cap(head, 0.014, 0.028, Vector3(sx * 0.035, 0.125, 0.096), eye_m)
+        _cap(head, 0.022, 0.05, Vector3(sx * 0.104, 0.11, 0), sk)
+        _cap(head, 0.008, 0.045, Vector3(sx * 0.036, 0.15, 0.098), _dark, Vector3(0, 0, 90))
+    _cap(head, 0.017, 0.055, Vector3(0, 0.095, 0.103), sk, Vector3(-15, 0, 0))
+    _cap(head, 0.008, 0.05, Vector3(0, 0.055, 0.094), eye_m, Vector3(0, 0, 90))
+    _cap(head, 0.112, 0.224, Vector3(0, 0.155, -0.022), _dark)
+    _cap(torso, 0.07, 0.46, Vector3(0, 0.42, 0), sh, Vector3(0, 0, 90))
+    _cap(root, 0.1, 0.34, Vector3(0, 0.91, 0), pn, Vector3(0, 0, 90))
+    for arm in [arm_l, arm_r]:
+        _cap(arm, 0.038, 0.11, Vector3(0, -0.49, 0.008), sk); _cap(arm, 0.014, 0.06, Vector3(0, -0.47, 0.045), sk, Vector3(40, 0, 0))
     return {"root": root, "torso": torso, "head": head, "arm_l": arm_l, "arm_r": arm_r, "leg_l": leg_l, "leg_r": leg_r, "umb": umb}

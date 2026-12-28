@@ -56,7 +56,58 @@ func _spawn_fleet(total: int) -> void:
 		add_child(body)
 		cars.append({"node": body, "cls": cls, "rt": rt, "spd": 0.0, "max_spd": 11.5 if cls == "BUS" else 14.5, "tails": tail_meshes, "wheels": wheels, "len": sz.z, "wait_t": 0.0})
 
+var _cache := {}
+func _loft(key: String, st: Array) -> ArrayMesh:
+	if _cache.has(key): return _cache[key]
+	var ring := [Vector2(-0.82, 0.0), Vector2(0.82, 0.0), Vector2(0.98, 0.18), Vector2(1.0, 0.6), Vector2(0.92, 0.9), Vector2(0.7, 1.0), Vector2(-0.7, 1.0), Vector2(-0.92, 0.9), Vector2(-1.0, 0.6), Vector2(-0.98, 0.18)]
+	var rows := []
+	for s in st:
+		rows.append(ring.map(func(p): return Vector3(p.x * s[3], lerpf(s[1], s[2], p.y), s[0])))
+	var sf := SurfaceTool.new(); sf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := ring.size()
+	for i in rows.size() - 1:
+		for k in n:
+			var a: Vector3 = rows[i][k]; var b: Vector3 = rows[i][(k + 1) % n]; var c: Vector3 = rows[i + 1][(k + 1) % n]; var d: Vector3 = rows[i + 1][k]
+			for v in [a, c, b, a, d, c]: sf.add_vertex(v)
+	sf.set_smooth_group(-1)
+	for k in range(1, n - 1):
+		for v in [rows[0][0], rows[0][k], rows[0][k + 1]]: sf.add_vertex(v)
+		for v in [rows[-1][0], rows[-1][k + 1], rows[-1][k]]: sf.add_vertex(v)
+	sf.generate_normals(); _cache[key] = sf.commit(); return _cache[key]
+
+func _part(p: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.material_override = mat; mi.position = pos; mi.visibility_range_end = 190.0; p.add_child(mi); return mi
+
+func _wheel(p: Node3D, pos: Vector3, r: float) -> Node3D:
+	var w := Node3D.new(); w.position = pos; p.add_child(w)
+	for cfg in [[r, 0.26, _dark_m], [r * 0.66, 0.28, _std(Color(0.75, 0.77, 0.8), 0.9, 0.25)], [r * 0.14, 0.31, _dark_m]]:
+		var cm := CylinderMesh.new(); cm.top_radius = cfg[0]; cm.bottom_radius = cfg[0]; cm.height = cfg[1]; cm.radial_segments = 18
+		_part(w, cm, cfg[2]).rotation.z = PI * 0.5
+	for i in 3: _box(w, Vector3(0.285, r * 1.2, 0.05), Vector3.ZERO, _dark_m).rotation.x = i * PI / 3.0
+	return w
+
 func _build_mesh(b: Node3D, cls: String, pm: Material, tails: Array, wheels: Array) -> void:
+	if cls == "MOTO": _build_old(b, cls, pm, tails, wheels); return
+	var bus := cls == "BUS"; var suv := cls == "SUV"
+	var w := 1.15 if bus else (0.98 if suv else 0.91); var l := 4.1 if bus else (2.25 if suv else 2.1)
+	var belt := 1.25 if bus else (1.05 if suv else 0.88); var roof := 2.75 if bus else (1.72 if suv else 1.42)
+	var paint := pm.duplicate() as StandardMaterial3D
+	if paint: paint.metallic = 0.65; paint.roughness = 0.18
+	var body_m: Material = paint if paint else pm
+	_part(b, _loft(cls + "b", [[-l, 0.35, belt - 0.12, w * 0.82], [-l + 0.25, 0.2, belt, w * 0.97], [-l * 0.4, 0.18, belt + 0.02, w], [l * 0.45, 0.18, belt, w], [l - 0.3, 0.2, belt - 0.14, w * 0.95], [l, 0.34, belt - 0.3, w * 0.76]]), body_m)
+	var back := -l * (0.97 if bus else (0.92 if suv else 0.62)); var front := l * (0.95 if bus else 0.42)
+	var slope := 0.12 if bus else 0.65
+	_part(b, _loft(cls + "g", [[back, belt - 0.05, belt + 0.02, w * 0.9], [back + slope * 0.6, belt - 0.05, roof - 0.07, w * 0.83], [front - slope, belt - 0.05, roof - 0.07, w * 0.83], [front, belt - 0.05, belt + 0.02, w * 0.9]]), _glass_m)
+	_part(b, _loft(cls + "r", [[back + slope * 0.6, roof - 0.1, roof - 0.02, w * 0.72], [(back + front) * 0.5, roof - 0.1, roof + 0.03, w * 0.76], [front - slope, roof - 0.1, roof - 0.02, w * 0.72]]), body_m)
+	for sx in [w * 0.6, -w * 0.6]:
+		_box(b, Vector3(0.36, 0.11, 0.08), Vector3(sx, belt - 0.33, l), _hl_mat)
+		tails.append(_box(b, Vector3(0.36, 0.11, 0.08), Vector3(sx, belt - 0.2, -l), _bk_mat_idle))
+		_box(b, Vector3(0.16, 0.11, 0.2), Vector3(sx * 1.78, belt + 0.1, front - 0.15), body_m)
+		for z in [l * 0.63, -l * 0.63]: wheels.append(_wheel(b, Vector3(sx * 1.55, 0.22, z), 0.46 if bus else 0.34))
+	_box(b, Vector3(w * 0.8, 0.14, 0.06), Vector3(0, 0.42, l), _dark_m)
+	_box(b, Vector3(0.5, 0.13, 0.03), Vector3(0, 0.55, -l - 0.02), _std(Color(0.95, 0.85, 0.2), 0.0, 0.5))
+
+func _build_old(b: Node3D, cls: String, pm: Material, tails: Array, wheels: Array) -> void:
 	if cls == "MOTO":
 		_box(b, Vector3(0.38, 0.45, 1.4), Vector3(0, 0.65, 0), pm); _box(b, Vector3(0.34, 0.55, 0.25), Vector3(0, 1.15, -0.1), _dark_m)
 		tails.append(_box(b, Vector3(0.18, 0.07, 0.06), Vector3(0, 0.78, -0.85), _bk_mat_idle))

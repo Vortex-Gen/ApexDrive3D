@@ -27,6 +27,11 @@ void fragment() {
     NORMAL_MAP_DEPTH = 0.16;
     float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
     float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+    float grain = vnoise(world_p.xz * 38.0) - 0.5;
+    float crack = 1.0 - smoothstep(0.0, 0.018, abs(vnoise(world_p.xz * 0.55) - 0.5) + vnoise(world_p.xz * 3.0) * 0.012);
+    float patch_d = smoothstep(0.62, 0.68, vnoise(world_p.xz * 0.11 + 7.0));
+    float tracks = pow(abs(sin(UV.x * 12.566)), 8.0) * 0.12;
+    col *= (1.0 + grain * 0.45) * (1.0 - crack * 0.45) * (1.0 - patch_d * 0.18) * (1.0 - tracks);
     ALBEDO = col * mix(1.0, 0.48, p_mask);
     ROUGHNESS = mix(mix(0.84, 0.68, wear), 0.06, p_mask);
     METALLIC = mix(0.02, 0.20, p_mask);

@@ -38,6 +38,14 @@ func get_surface_grip(pos: Vector3, wetness: float) -> float:
 	if c != Vector2i(0, 0) and not (c.y <= 0 and abs(c.x) <= 1) and not (c.x == 0 and c.y >= 1): grip *= 0.58
 	return grip
 
+func ensure_chunk_at(pos: Vector3) -> void:
+	var cc := Vector2i(floori((pos.x + 250.0) / 500.0), floori((pos.z + 250.0) / 500.0))
+	last_c = cc
+	_build_chunk(cc)
+	_refresh_needed(cc)
+	while not build_queue.is_empty():
+		_build_chunk(build_queue.pop_front())
+
 func _refresh_needed(cc: Vector2i) -> void:
 	var keep: Dictionary = {}
 	for dx in range(-1, 2):
@@ -51,7 +59,7 @@ func _prune_hooks() -> void:
 	for arr_k in ["toll_gates", "showrooms"]:
 		var kept: Array = []
 		for item in hooks[arr_k]:
-			var nd: Node3D = item["piv"] if item is Dictionary else item
+			var nd = item["piv"] if item is Dictionary else item
 			if is_instance_valid(nd): kept.append(item)
 		hooks[arr_k] = kept
 
@@ -71,7 +79,7 @@ func _build_chunk(key: Vector2i) -> void:
 	var is_city: bool = key.y <= 0 and abs(key.x) <= 1
 	var is_hwy: bool = key.x == 0 and key.y >= 1
 	var is_ghats: bool = key != Vector2i(0, 0) and not is_city and not is_hwy
-	if not is_ghats: add_solid_box(ch, Vector3(500, 1.0, 500), Vector3(ox, -0.5, oz), pbr.grass)
+	if not is_ghats: add_solid_box(ch, Vector3(500, 1.0, 500), Vector3(ox, -0.53, oz), pbr.grass)
 	if key == Vector2i(0, 0): AcademyClass.build(ch, pbr, bm, self)
 	elif is_city: CityClass.build(ch, key.x, key.y, pbr, bm, self, hooks)
 	elif is_hwy: HighwayClass.build(ch, key.x, key.y, pbr, bm, self, hooks)
@@ -87,7 +95,7 @@ func step(delta: float, veh, kmh: float) -> String:
 	for sh in hooks["showrooms"]:
 		if is_instance_valid(sh): (sh as Node3D).rotation.y += delta * 0.65
 	for tg in hooks["toll_gates"]:
-		var piv: Node3D = tg["piv"]
+		var piv = tg["piv"]
 		if is_instance_valid(piv):
 			var open_g: bool = pos.distance_to(tg["pos"]) < 24.0
 			piv.rotation.z = lerpf(piv.rotation.z, deg_to_rad(75.0) if open_g else 0.0, clampf(delta * 5.0, 0.0, 1.0))

@@ -6,9 +6,12 @@ uniform vec3 ground_col : source_color = vec3(0.22, 0.24, 0.23);
 uniform vec3 sun_tint : source_color = vec3(1.0, 0.94, 0.82);
 uniform float cloud_cover : hint_range(0.0, 1.0) = 0.45;
 uniform float cloud_darkness : hint_range(0.0, 1.0) = 0.15;
+uniform float star_intensity : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y);
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
 }
 float vnoise(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -29,11 +32,19 @@ void sky() {
     float mie = (pow(cos_t, 5.0) * 0.25 + pow(cos_t, 48.0) * 0.65) * (1.0 - cloud_darkness * 0.65);
     float disc = smoothstep(0.9988, 0.9995, cos_t) * 2.8 * (1.0 - cloud_darkness * 0.85);
     col += sun_tint * (mie + disc);
+    float cld = 0.0;
+    if (dir.y > 0.05 && star_intensity > 0.01) {
+        vec2 suv = floor(dir.xz / (dir.y + 0.35) * 190.0);
+        float sh = hash21(suv);
+        float twinkle = 0.72 + 0.28 * sin(TIME * 2.4 + sh * 40.0);
+        float star = smoothstep(0.9955, 0.9995, sh) * twinkle * smoothstep(0.05, 0.32, dir.y);
+        col += vec3(0.86, 0.92, 1.0) * star * star_intensity * 1.4;
+    }
     if (dir.y > 0.02 && cloud_cover > 0.01) {
         vec2 cuv = dir.xz / (dir.y + 0.18) * 1.15 + vec2(TIME * 0.008, TIME * 0.003);
         float c1 = fbm(cuv); float c2 = fbm(cuv * 2.1 - vec2(TIME * 0.012, 0.0));
         float thr = mix(0.72, 0.24, cloud_cover);
-        float cld = smoothstep(thr, thr + 0.28, c1 * 0.7 + c2 * 0.35) * smoothstep(0.02, 0.22, dir.y);
+        cld = smoothstep(thr, thr + 0.28, c1 * 0.7 + c2 * 0.35) * smoothstep(0.02, 0.22, dir.y);
         vec3 c_base = mix(vec3(0.86, 0.90, 0.94), vec3(0.24, 0.28, 0.34), cloud_darkness);
         vec3 c_lit = mix(c_base, sun_tint * 1.25, pow(cos_t, 4.0) * 0.65 + (1.0 - c2) * 0.25);
         col = mix(col, c_lit, cld * 0.82);

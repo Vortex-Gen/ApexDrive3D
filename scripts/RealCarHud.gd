@@ -1,84 +1,97 @@
 extends Control
-
-var gas_rect := Rect2(); var brk_rect := Rect2(); var hb_rect := Rect2()
-var left_rect := Rect2(); var right_rect := Rect2(); var icon_rects := {}
-var eng_rect := Rect2(); var nos_rect := Rect2(); var walk_rect := Rect2()
+var gas_rect := Rect2(); var brk_rect := Rect2(); var hb_rect := Rect2(); var left_rect := Rect2(); var right_rect := Rect2()
+var eng_rect := Rect2(); var nos_rect := Rect2(); var walk_rect := Rect2(); var icon_rects := {}; var sel_rects := {}
 var held_map := {"gas": false, "brk": false, "hb": false, "left": false, "right": false, "horn": false, "nos": false}
-var ind_l: bool = false; var ind_r: bool = false; var hazard: bool = false; var wipers: bool = false
-var engine_on: bool = true; var nos_fuel: float = 100.0; var on_foot: bool = false
-var light_mode: int = 0; var steer_mode: int = 0; var _blink_t: float = 0.0
-var kmh: float = 0.0; var rpm: float = 900.0; var max_rpm: float = 7200.0; var gear_str: String = "1"
-var dial_pos := Vector2()
+var ind_l := false; var ind_r := false; var hazard := false; var wipers := false; var engine_on := true; var on_foot := false
+var show_sel := true; var selector := "D"; var gear_str := "1"; var light_mode := 0; var steer_mode := 0
+var kmh := 0.0; var rpm := 900.0; var max_rpm := 7200.0; var fuel := 100.0; var nos_fuel := 100.0; var gas_amt := 0.0; var brk_amt := 0.0
+var dial_pos := Vector2(); var _t := 0.0; var _k := 0.0; var _r := 0.0
 
 func setup_layout(vp: Vector2) -> void:
     set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
     left_rect = Rect2(36, vp.y - 148, 112, 112); right_rect = Rect2(162, vp.y - 148, 112, 112)
-    gas_rect = Rect2(vp.x - 142, vp.y - 216, 108, 184); brk_rect = Rect2(vp.x - 278, vp.y - 150, 118, 116)
-    hb_rect = Rect2(vp.x - 386, vp.y - 132, 90, 90); dial_pos = Vector2(vp.x - 86, vp.y - 295)
-    eng_rect = Rect2(vp.x - 380, vp.y - 235, 76, 76); nos_rect = Rect2(vp.x - 278, vp.y - 235, 116, 56)
-    walk_rect = Rect2(386, 76, 70, 42)
-    icon_rects = {"ind_l": Rect2(26, 76, 54, 42), "ind_r": Rect2(86, 76, 54, 42), "lights": Rect2(146, 76, 54, 42), "hazard": Rect2(206, 76, 54, 42), "wiper": Rect2(266, 76, 54, 42), "horn": Rect2(326, 76, 54, 42)}
+    gas_rect = Rect2(vp.x - 130, vp.y - 220, 96, 196); brk_rect = Rect2(vp.x - 276, vp.y - 150, 128, 120)
+    hb_rect = Rect2(vp.x - 384, vp.y - 128, 90, 90); eng_rect = Rect2(vp.x - 376, vp.y - 232, 80, 80)
+    nos_rect = Rect2(vp.x - 260, vp.y - 236, 76, 76); dial_pos = Vector2(vp.x * 0.5 - 20, vp.y - 92)
+    icon_rects = {"ind_l": Rect2(20, 14, 68, 54), "ind_r": Rect2(96, 14, 68, 54), "lights": Rect2(180, 18, 52, 46), "hazard": Rect2(240, 14, 58, 54), "wiper": Rect2(306, 18, 52, 46), "horn": Rect2(366, 18, 52, 46)}
+    walk_rect = Rect2(430, 18, 52, 46)
+    for i in 4: sel_rects["PRND"[i]] = Rect2(vp.x - 240 + i * 56, 122, 52, 46)
 
-func _process(delta: float) -> void: _blink_t += delta * 4.5; queue_redraw()
+func _process(d: float) -> void:
+    _t += d * 4.5; _k = lerpf(_k, kmh, minf(1.0, d * 10.0)); _r = lerpf(_r, rpm if engine_on else 0.0, minf(1.0, d * 9.0)); queue_redraw()
+
+func iconize(b: Button) -> void:
+    var kind: String = b.text
+    for n in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]: b.add_theme_color_override(n, Color.TRANSPARENT)
+    b.draw.connect(func(): _icon(b, kind, b.size * 0.5, Color(0.92, 0.95, 1.0)))
+
+func _icon(ci: CanvasItem, k: String, c: Vector2, col: Color) -> void:
+    var line := func(p: Array): ci.draw_polyline(PackedVector2Array(p.map(func(v): return c + v)), col, 3.0, true)
+    match k:
+        "MENU":
+            for y in [-8, 0, 8]: line.call([Vector2(-13, y), Vector2(13, y)])
+        "CHASE": line.call([Vector2(-15, -8), Vector2(5, -8), Vector2(5, 8), Vector2(-15, 8), Vector2(-15, -8)]); line.call([Vector2(5, -3), Vector2(15, -9), Vector2(15, 9), Vector2(5, 3)])
+        "CAR": line.call([Vector2(-17, 5), Vector2(-15, -2), Vector2(-8, -3), Vector2(-4, -10), Vector2(8, -10), Vector2(13, -2), Vector2(17, 0), Vector2(17, 5), Vector2(-17, 5)]); ci.draw_circle(c + Vector2(-9, 7), 4, col); ci.draw_circle(c + Vector2(9, 7), 4, col)
+        "STORE": line.call([Vector2(-11, -5), Vector2(11, -5), Vector2(13, 12), Vector2(-13, 12), Vector2(-11, -5)]); ci.draw_arc(c + Vector2(0, -5), 6, PI, TAU, 10, col, 3.0)
+        "ACADEMY": line.call([Vector2(-17, -3), Vector2(0, -11), Vector2(17, -3), Vector2(0, 5), Vector2(-17, -3)]); line.call([Vector2(-9, 2), Vector2(-9, 10), Vector2(9, 10), Vector2(9, 2)])
+        "G+": line.call([Vector2(-11, 5), Vector2(0, -7), Vector2(11, 5)])
+        "G-": line.call([Vector2(-11, -5), Vector2(0, 7), Vector2(11, -5)])
+        "ind_l": ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-20, 0), c + Vector2(0, -15), c + Vector2(0, -6), c + Vector2(17, -6), c + Vector2(17, 6), c + Vector2(0, 6), c + Vector2(0, 15)]), col)
+        "ind_r": ci.draw_colored_polygon(PackedVector2Array([c + Vector2(20, 0), c + Vector2(0, -15), c + Vector2(0, -6), c + Vector2(-17, -6), c + Vector2(-17, 6), c + Vector2(0, 6), c + Vector2(0, 15)]), col)
+        "lights":
+            ci.draw_arc(c + Vector2(2, 0), 10, -PI * 0.5, PI * 0.5, 12, col, 3.0); line.call([Vector2(2, -10), Vector2(2, 10)])
+            for y in [-7, 0, 7]: line.call([Vector2(-15, y + (3 if light_mode == 1 else 0)), Vector2(-4, y)])
+        "hazard": line.call([Vector2(0, -16), Vector2(17, 13), Vector2(-17, 13), Vector2(0, -16)]); line.call([Vector2(0, -6), Vector2(9, 8), Vector2(-9, 8), Vector2(0, -6)])
+        "wiper": ci.draw_arc(c + Vector2(0, 9), 19, PI * 1.15, PI * 1.85, 12, col, 3.0); line.call([Vector2(0, 10), Vector2(8 * sin(_t) if wipers else 7.0, -9)])
+        "horn": line.call([Vector2(-14, -4), Vector2(-4, -4), Vector2(11, -12), Vector2(11, 12), Vector2(-4, 4), Vector2(-14, 4), Vector2(-14, -4)])
+        "walk": ci.draw_circle(c + Vector2(1, -12), 4, col); line.call([Vector2(1, -7), Vector2(0, 3), Vector2(-6, 14)]); line.call([Vector2(0, 3), Vector2(7, 13)]); line.call([Vector2(-8, 1), Vector2(1, -5), Vector2(8, 0)])
+        "power": ci.draw_arc(c, 17, -PI * 0.3, PI * 1.3, 24, col, 4.0); line.call([Vector2(0, -22), Vector2(0, -4)])
+        "nos": line.call([Vector2(0, -20), Vector2(11, 0), Vector2(8, 13), Vector2(-8, 13), Vector2(-11, 0), Vector2(-4, -6), Vector2(0, -20)])
+
+func _round(r: Rect2, on: bool, col: Color) -> Vector2:
+    var c := r.get_center(); var rad := r.size.x * 0.5
+    draw_circle(c, rad, Color(0.62, 0.65, 0.70)); draw_circle(c, rad - 4, col.darkened(0.55) if on else Color(0.07, 0.08, 0.10))
+    draw_arc(c, rad - 7, 0, TAU, 32, col if on else col.darkened(0.45), 2.0, true); return c
+
+func _pedal(r: Rect2, amt: float) -> void:
+    var p := r.grow(-amt * 8.0)
+    draw_rect(p.grow(5), Color(0.04, 0.04, 0.05, 0.9)); draw_rect(p, Color(0.55, 0.58, 0.62).darkened(amt * 0.35))
+    var y := p.position.y + 14
+    while y < p.end.y - 10:
+        draw_rect(Rect2(p.position.x + 12, y, p.size.x - 24, 8), Color(0.10, 0.11, 0.13)); y += 22
+
+func _gauge(c: Vector2, rad: float, frac: float, ticks: int, red: float, txt: String) -> void:
+    draw_circle(c, rad + 5, Color(0.6, 0.63, 0.68)); draw_circle(c, rad, Color(0.03, 0.04, 0.06, 0.95))
+    for i in ticks + 1:
+        var f := float(i) / ticks; var d := Vector2.from_angle(PI * (0.75 + 1.5 * f))
+        draw_line(c + d * (rad - 4), c + d * (rad - 14), Color(1, 0.2, 0.15) if f >= red else Color.WHITE, 2.0, true)
+    var n := Vector2.from_angle(PI * (0.75 + 1.5 * clampf(frac, 0.0, 1.0)))
+    draw_line(c - n * 10, c + n * (rad - 12), Color(1.0, 0.3, 0.1), 3.5, true); draw_circle(c, 7, Color(0.75, 0.77, 0.80))
+    draw_string(ThemeDB.fallback_font, c + Vector2(-rad, rad * 0.62), txt, HORIZONTAL_ALIGNMENT_CENTER, rad * 2, int(rad * 0.28), Color.WHITE)
 
 func _draw() -> void:
-    var fnt: Font = ThemeDB.fallback_font; var blink_on: bool = (int(_blink_t) % 2 == 0)
-    _draw_icon_pill(walk_rect, on_foot, Color(1.0, 0.78, 0.2), "WLK", fnt)
+    var on := int(_t) % 2 == 0
+    _icon(self, "walk", _round(walk_rect, on_foot, Color(1, 0.8, 0.2)), Color.WHITE)
     if steer_mode == 0 or on_foot:
-        _draw_round_ctrl(left_rect, held_map["left"], Color(0.32, 0.82, 1.0), "<", fnt)
-        _draw_round_ctrl(right_rect, held_map["right"], Color(0.32, 0.82, 1.0), ">", fnt)
+        _icon(self, "ind_l", _round(left_rect, held_map["left"], Color(0.3, 0.8, 1)), Color.WHITE)
+        _icon(self, "ind_r", _round(right_rect, held_map["right"], Color(0.3, 0.8, 1)), Color.WHITE)
     if on_foot:
-        _draw_pedal(gas_rect, held_map["gas"], true, fnt, "WALK")
-        _draw_round_ctrl(hb_rect, held_map["hb"], Color(0.25, 0.95, 0.55), "RUN", fnt); return
-    _draw_tachometer(dial_pos, fnt); _draw_pedal(gas_rect, held_map["gas"], true, fnt, "GAS"); _draw_pedal(brk_rect, held_map["brk"], false, fnt, "BRAKE")
-    _draw_round_ctrl(hb_rect, held_map["hb"], Color(0.95, 0.22, 0.22), "(P)", fnt)
-    _draw_round_ctrl(eng_rect, engine_on, Color(0.2, 0.95, 0.45) if engine_on else Color(0.95, 0.55, 0.15), "ENG", fnt)
-    _draw_nos(nos_rect, held_map["nos"], fnt)
-    _draw_icon_pill(icon_rects["ind_l"], (ind_l or hazard) and blink_on, Color(0.2, 0.95, 0.4), "L", fnt)
-    _draw_icon_pill(icon_rects["ind_r"], (ind_r or hazard) and blink_on, Color(0.2, 0.95, 0.4), "R", fnt)
-    var lc: Color = Color(0.55, 0.65, 0.78) if light_mode == 0 else (Color(0.2, 0.95, 0.5) if light_mode == 1 else Color(0.25, 0.65, 1.0))
-    _draw_icon_pill(icon_rects["lights"], light_mode > 0, lc, "LGT", fnt)
-    _draw_icon_pill(icon_rects["hazard"], hazard and blink_on, Color(1.0, 0.25, 0.2), "HAZ", fnt)
-    _draw_icon_pill(icon_rects["wiper"], wipers, Color(0.35, 0.85, 1.0), "WPR", fnt)
-    _draw_icon_pill(icon_rects["horn"], held_map["horn"], Color(1.0, 0.82, 0.22), "HRN", fnt)
-
-func _draw_nos(r: Rect2, held: bool, fnt: Font) -> void:
-    draw_rect(r, Color(0.08, 0.22, 0.42, 0.90) if held else Color(0.05, 0.08, 0.13, 0.82), true)
-    draw_rect(Rect2(r.position.x + 4, r.end.y - 10, (r.size.x - 8) * clampf(nos_fuel / 100.0, 0.0, 1.0), 6), Color(0.25, 0.78, 1.0), true)
-    draw_rect(r, Color(0.35, 0.85, 1.0) if held else Color(0.32, 0.58, 0.85, 0.6), false, 2.0)
-    draw_string(fnt, Vector2(r.position.x, r.get_center().y + 2), "NOS %d%%" % int(nos_fuel), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color.WHITE)
-
-func _draw_tachometer(c: Vector2, fnt: Font) -> void:
-    var r: float = 52.0; draw_circle(c, r, Color(0.05, 0.07, 0.11, 0.82))
-    draw_arc(c, r - 4.0, deg_to_rad(135), deg_to_rad(405), 24, Color(0.18, 0.24, 0.34), 6.0)
-    var rn: float = clampf((rpm - 850.0) / maxf(1000.0, max_rpm - 850.0), 0.0, 1.0)
-    draw_arc(c, r - 4.0, deg_to_rad(135), deg_to_rad(lerpf(135.0, 405.0, rn)), 20, Color(1.0, 0.22, 0.18) if rn > 0.82 else Color(0.25, 0.85, 1.0), 6.0)
-    draw_string(fnt, Vector2(c.x - 36, c.y + 4), "%d" % int(kmh), HORIZONTAL_ALIGNMENT_CENTER, 72, 22, Color.WHITE)
-    draw_string(fnt, Vector2(c.x - 36, c.y + 20), "KM/H", HORIZONTAL_ALIGNMENT_CENTER, 72, 10, Color(0.6, 0.78, 0.92))
-    draw_string(fnt, Vector2(c.x - 20, c.y + 40), gear_str, HORIZONTAL_ALIGNMENT_CENTER, 40, 16, Color(1.0, 0.85, 0.22))
-
-func _draw_pedal(r: Rect2, pressed: bool, is_gas: bool, fnt: Font, lbl: String) -> void:
-    var pr: Rect2 = Rect2(r.position + Vector2(0, 7 if pressed else 0), r.size - Vector2(0, 7 if pressed else 0))
-    draw_rect(pr, Color(0.14, 0.30, 0.38, 0.90) if (pressed and is_gas) else (Color(0.38, 0.14, 0.16, 0.90) if pressed else Color(0.08, 0.10, 0.14, 0.84)), true)
-    draw_rect(pr, Color(0.35, 0.85, 1.0, 0.90) if (pressed and is_gas) else (Color(1.0, 0.35, 0.35, 0.90) if pressed else Color(0.55, 0.62, 0.72, 0.70)), false, 2.5)
-    draw_string(fnt, Vector2(pr.position.x, pr.end.y - 12), lbl, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 14, Color(0.92, 0.96, 1.0))
-
-func _draw_round_ctrl(r: Rect2, pressed: bool, rim: Color, txt: String, fnt: Font) -> void:
-    var c: Vector2 = r.get_center(); var rad: float = r.size.x * 0.46
-    draw_circle(c, rad, Color(rim.r * 0.35, rim.g * 0.35, rim.b * 0.35, 0.88) if pressed else Color(0.06, 0.08, 0.12, 0.78))
-    draw_arc(c, rad, 0, TAU, 28, rim if pressed else Color(rim.r, rim.g, rim.b, 0.55), 3.0)
-    draw_string(fnt, Vector2(r.position.x, c.y + 8), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE)
-
-func _draw_icon_pill(r: Rect2, active: bool, col: Color, kind: String, fnt: Font) -> void:
-    draw_rect(r, Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.88) if active else Color(0.05, 0.07, 0.11, 0.76), true)
-    draw_rect(r, col if active else Color(0.32, 0.45, 0.62, 0.48), false, 2.0)
-    var c: Vector2 = r.get_center(); var ic: Color = col if active else Color(0.75, 0.82, 0.90)
-    if kind == "L": draw_colored_polygon([c + Vector2(-12, 0), c + Vector2(6, -10), c + Vector2(6, 10)], ic)
-    elif kind == "R": draw_colored_polygon([c + Vector2(12, 0), c + Vector2(-6, -10), c + Vector2(-6, 10)], ic)
-    elif kind == "WLK": draw_string(fnt, Vector2(r.position.x, c.y + 6), "EXIT" if not on_foot else "DRIVE", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, ic)
-    elif kind == "LGT":
-        draw_arc(c + Vector2(2, 0), 9.0, -PI * 0.5, PI * 0.5, 12, ic, 3.0)
-        for dy in [-6, 0, 6]: draw_line(c + Vector2(-14, dy), c + Vector2(-4, dy + (2 if light_mode == 1 else 0)), ic, 2.0)
-    elif kind == "HAZ": draw_polyline([c + Vector2(0, -11), c + Vector2(12, 9), c + Vector2(-12, 9), c + Vector2(0, -11)], ic, 2.5)
-    elif kind == "WPR": draw_arc(c + Vector2(0, 6), 14.0, PI * 1.15, PI * 1.85, 12, ic, 2.0); draw_line(c + Vector2(0, 8), c + Vector2(8, -8), ic, 2.5)
-    else: draw_string(fnt, Vector2(r.position.x, c.y + 6), "HORN", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, ic)
+        _pedal(gas_rect, 1.0 if held_map["gas"] else 0.0); _icon(self, "walk", _round(hb_rect, held_map["hb"], Color(0.2, 0.9, 0.5)), Color.WHITE); return
+    var st := {"ind_l": [(ind_l or hazard) and on, Color(0.2, 0.95, 0.4)], "ind_r": [(ind_r or hazard) and on, Color(0.2, 0.95, 0.4)], "lights": [light_mode > 0, Color(0.3, 0.7, 1) if light_mode == 2 else Color(0.2, 0.95, 0.5)], "hazard": [hazard and on, Color(1, 0.2, 0.15)], "wiper": [wipers, Color(0.35, 0.85, 1)], "horn": [held_map["horn"], Color(1, 0.8, 0.2)]}
+    for k in icon_rects:
+        var lit: bool = st[k][0]; _icon(self, k, _round(icon_rects[k], lit, st[k][1]), st[k][1] if lit else Color(0.8, 0.84, 0.9))
+    _pedal(gas_rect, gas_amt); _pedal(brk_rect, brk_amt)
+    var c := _round(hb_rect, held_map["hb"], Color(1, 0.2, 0.2)); draw_arc(c, 24, 0, TAU, 24, Color.WHITE, 3.0)
+    draw_string(ThemeDB.fallback_font, c + Vector2(-20, 10), "P", HORIZONTAL_ALIGNMENT_CENTER, 40, 28, Color.WHITE)
+    var ec := Color(0.2, 0.95, 0.45) if engine_on else Color(1, 0.5, 0.15)
+    _icon(self, "power", _round(eng_rect, engine_on, ec), ec)
+    c = _round(nos_rect, held_map["nos"], Color(0.25, 0.75, 1)); _icon(self, "nos", c, Color.WHITE)
+    draw_arc(c, 42, -PI * 0.5, -PI * 0.5 + TAU * nos_fuel / 100.0, 32, Color(0.25, 0.8, 1), 5.0, true)
+    _gauge(dial_pos, 84, _k / 240.0, 12, 0.85, "%d" % int(_k))
+    _gauge(dial_pos + Vector2(150, 22), 58, _r / max_rpm, 8, 0.8, gear_str)
+    _gauge(dial_pos + Vector2(-140, 40), 40, fuel / 100.0, 4, 2.0, "F")
+    if show_sel:
+        for k in sel_rects:
+            var r: Rect2 = sel_rects[k]; var sel: bool = selector == k
+            draw_rect(r, Color(1, 0.75, 0.15) if sel else Color(0.06, 0.07, 0.10, 0.85)); draw_rect(r, Color(0.6, 0.63, 0.68), false, 2.0)
+            draw_string(ThemeDB.fallback_font, Vector2(r.position.x, r.end.y - 13), k, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22, Color.BLACK if sel else Color.WHITE)

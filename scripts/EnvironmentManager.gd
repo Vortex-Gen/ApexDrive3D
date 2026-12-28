@@ -1,12 +1,17 @@
 extends Node
 
-enum Preset { DAY_CLEAR, GOLDEN_SUNSET, NIGHT_CITY, MONSOON_RAIN, DENSE_FOG }
-const NAMES := ["DAY CLEAR", "SUNSET", "NIGHT CITY", "MONSOON", "DENSE FOG"]
+enum Preset { DAY_CLEAR, GOLDEN_SUNSET, NIGHT_CITY, MONSOON_RAIN, DENSE_FOG, AUTO_CYCLE }
+const NAMES := ["DAY CLEAR", "SUNSET", "NIGHT CITY", "MONSOON", "DENSE FOG", "AUTO CYCLE"]
 
 var current_preset: int = Preset.DAY_CLEAR
+var auto_cycle: bool = false
+var time_of_day: float = 0.34
+var cycle_speed: float = 0.008
 var sun: DirectionalLight3D
 var env: Environment
 var sky_mat: ShaderMaterial
+var vol_mat: ShaderMaterial
+var vol_mesh: MeshInstance3D
 var pbr
 var rain_pts: CPUParticles3D
 var flash_t: float = 0.0
@@ -18,8 +23,26 @@ func setup(sun_node: DirectionalLight3D, world_env: WorldEnvironment, pbr_ref, c
 	sky_mat = env.sky.sky_material as ShaderMaterial
 	pbr = pbr_ref
 	_cam_ref = cam_node
+	sun.shadow_blur = 1.6
+	sun.shadow_opacity = 0.88
+	_build_volumetric_quad()
 	_build_rain_pool()
 	apply_preset(Preset.DAY_CLEAR)
+
+func _build_volumetric_quad() -> void:
+	vol_mat = ShaderMaterial.new()
+	vol_mat.shader = preload("res://shaders/atmosphere_vol.gdshader")
+	vol_mesh = MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2.0, 2.0)
+	vol_mesh.mesh = qm
+	vol_mesh.material_override = vol_mat
+	vol_mesh.extra_cull_margin = 16384.0
+	vol_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _cam_ref:
+		_cam_ref.add_child(vol_mesh)
+	else:
+		add_child(vol_mesh)
 
 func _build_rain_pool() -> void:
 	rain_pts = CPUParticles3D.new()
@@ -43,49 +66,89 @@ func _build_rain_pool() -> void:
 	add_child(rain_pts)
 
 func cycle_preset() -> String:
-	apply_preset((current_preset + 1) % NAMES.size())
-	return NAMES[current_preset]
+	if auto_cycle:
+		auto_cycle = false
+		apply_preset(Preset.DAY_CLEAR)
+		return NAMES[Preset.DAY_CLEAR]
+	var nxt: int = (current_preset + 1) % NAMES.size()
+	apply_preset(nxt)
+	return NAMES[nxt]
 
 func apply_preset(idx: int) -> void:
+	if idx == Preset.AUTO_CYCLE:
+		auto_cycle = true
+		time_of_day = 0.25
+		_apply_cycle_frame(0.0)
+		return
+	auto_cycle = false
 	current_preset = idx
 	var presets := {
-		Preset.DAY_CLEAR:     [Vector3(-42, 36, 0), Color(1.0, 0.96, 0.88), 1.28, Color(0.14, 0.38, 0.78), Color(0.68, 0.80, 0.90), 0.42, 0.10, 0.0012, 0.12, 1.0, 0.18, 0.0],
-		Preset.GOLDEN_SUNSET: [Vector3(-11, 52, 0), Color(1.0, 0.62, 0.30), 1.05, Color(0.18, 0.24, 0.48), Color(0.95, 0.54, 0.28), 0.52, 0.25, 0.0020, 0.18, 0.75, 0.45, 0.75],
-		Preset.NIGHT_CITY:    [Vector3(-25, -40, 0), Color(0.45, 0.58, 0.88), 0.24, Color(0.02, 0.04, 0.09), Color(0.08, 0.12, 0.20), 0.35, 0.75, 0.0028, 0.25, 0.22, 0.35, 1.0],
-		Preset.MONSOON_RAIN:  [Vector3(-36, 24, 0), Color(0.74, 0.80, 0.88), 0.62, Color(0.24, 0.30, 0.38), Color(0.44, 0.50, 0.56), 0.92, 0.82, 0.0045, 0.92, 0.52, 0.75, 0.85],
-		Preset.DENSE_FOG:     [Vector3(-30, 40, 0), Color(0.86, 0.88, 0.90), 0.75, Color(0.54, 0.58, 0.62), Color(0.74, 0.76, 0.78), 0.85, 0.35, 0.0145, 0.40, 0.65, 0.25, 0.55],
+		Preset.DAY_CLEAR:     [Vector3(-42, 36, 0), Color(1.0, 0.96, 0.88), 1.28, Color(0.14, 0.38, 0.78), Color(0.68, 0.80, 0.90), 0.42, 0.10, 0.0012, 0.12, 1.0, 0.18, 0.0, 0.0, 0.22],
+		Preset.GOLDEN_SUNSET: [Vector3(-11, 52, 0), Color(1.0, 0.62, 0.30), 1.05, Color(0.18, 0.24, 0.48), Color(0.95, 0.54, 0.28), 0.52, 0.25, 0.0020, 0.18, 0.75, 0.45, 0.75, 0.15, 0.42],
+		Preset.NIGHT_CITY:    [Vector3(-25, -40, 0), Color(0.45, 0.58, 0.88), 0.24, Color(0.02, 0.04, 0.09), Color(0.08, 0.12, 0.20), 0.35, 0.75, 0.0028, 0.25, 0.22, 0.35, 1.0, 1.0, 0.08],
+		Preset.MONSOON_RAIN:  [Vector3(-36, 24, 0), Color(0.74, 0.80, 0.88), 0.62, Color(0.24, 0.30, 0.38), Color(0.44, 0.50, 0.56), 0.92, 0.82, 0.0045, 0.92, 0.52, 0.75, 0.85, 0.0, 0.10],
+		Preset.DENSE_FOG:     [Vector3(-30, 40, 0), Color(0.86, 0.88, 0.90), 0.75, Color(0.54, 0.58, 0.62), Color(0.74, 0.76, 0.78), 0.85, 0.35, 0.0145, 0.40, 0.65, 0.25, 0.55, 0.0, 0.18],
 	}
 	var cfg: Array = presets[idx]
-	sun.rotation_degrees = cfg[0]
-	sun.light_color = cfg[1]
-	sun.light_energy = cfg[2]
-	sky_mat.set_shader_parameter("zenith_col", cfg[3])
-	sky_mat.set_shader_parameter("horizon_col", cfg[4])
-	sky_mat.set_shader_parameter("sun_tint", cfg[1])
-	sky_mat.set_shader_parameter("cloud_cover", cfg[5])
-	sky_mat.set_shader_parameter("cloud_darkness", cfg[6])
-	env.fog_light_color = cfg[4]
-	env.fog_density = cfg[7]
-	env.ambient_light_energy = 0.52 if idx == Preset.NIGHT_CITY else 1.12
-	pbr.asphalt_mat.set_shader_parameter("wetness", cfg[8])
-	pbr.asphalt_mat.set_shader_parameter("sky_col", cfg[4])
-	pbr.car_paint.set_shader_parameter("wetness", cfg[8])
-	pbr.car_paint.set_shader_parameter("sky_top", cfg[3])
-	pbr.car_paint.set_shader_parameter("sky_hor", cfg[4])
-	pbr.car_paint.set_shader_parameter("sky_lum", cfg[9])
-	pbr.windshield_mat.set_shader_parameter("wetness", cfg[8])
-	pbr.windshield_mat.set_shader_parameter("sky_tint", cfg[4])
-	pbr.foliage_mat.set_shader_parameter("wind_strength", cfg[10])
-	var lamp_on: float = cfg[11]
-	pbr.lamp_pool_mat.albedo_color.a = lamp_on * 0.14
-	pbr.lamp_head_mat.emission_energy_multiplier = 0.25 + lamp_on * 2.2
+	_apply_atmosphere(cfg[0], cfg[1], cfg[2], cfg[3], cfg[4], cfg[5], cfg[6], cfg[7], cfg[8], cfg[9], cfg[10], cfg[11], cfg[12], cfg[13])
 	rain_pts.emitting = (idx == Preset.MONSOON_RAIN)
 
+func _apply_atmosphere(rot: Vector3, sun_c: Color, sun_e: float, zen: Color, hor: Color, cov: float, dk: float, fog_d: float, wet: float, slum: float, wnd: float, lamp_on: float, stars: float, rays: float) -> void:
+	sun.rotation_degrees = rot
+	sun.light_color = sun_c
+	sun.light_energy = sun_e
+	sky_mat.set_shader_parameter("zenith_col", zen)
+	sky_mat.set_shader_parameter("horizon_col", hor)
+	sky_mat.set_shader_parameter("sun_tint", sun_c)
+	sky_mat.set_shader_parameter("cloud_cover", cov)
+	sky_mat.set_shader_parameter("cloud_darkness", dk)
+	sky_mat.set_shader_parameter("star_intensity", stars)
+	env.fog_light_color = hor
+	env.fog_density = fog_d
+	env.ambient_light_energy = lerpf(0.52, 1.12, clampf(slum, 0.0, 1.0))
+	pbr.asphalt_mat.set_shader_parameter("wetness", wet)
+	pbr.asphalt_mat.set_shader_parameter("sky_col", hor)
+	pbr.car_paint.set_shader_parameter("wetness", wet)
+	pbr.car_paint.set_shader_parameter("sky_top", zen)
+	pbr.car_paint.set_shader_parameter("sky_hor", hor)
+	pbr.car_paint.set_shader_parameter("sky_lum", slum)
+	pbr.windshield_mat.set_shader_parameter("wetness", wet)
+	pbr.windshield_mat.set_shader_parameter("sky_tint", hor)
+	pbr.foliage_mat.set_shader_parameter("wind_strength", wnd)
+	pbr.lamp_pool_mat.albedo_color.a = lamp_on * 0.14
+	pbr.lamp_head_mat.emission_energy_multiplier = 0.25 + lamp_on * 2.2
+	if vol_mat:
+		vol_mat.set_shader_parameter("sun_dir_world", sun.global_transform.basis.z)
+		vol_mat.set_shader_parameter("ray_col", sun_c)
+		vol_mat.set_shader_parameter("fog_col", hor)
+		vol_mat.set_shader_parameter("fog_density", fog_d * 0.85)
+		vol_mat.set_shader_parameter("ray_strength", rays)
+
+func _apply_cycle_frame(delta: float) -> void:
+	time_of_day = fposmod(time_of_day + delta * cycle_speed, 1.0)
+	var ang: float = time_of_day * TAU
+	var elev: float = sin(ang)
+	var day_f: float = clampf(elev * 1.6, 0.0, 1.0)
+	var dusk_f: float = clampf(1.0 - absf(elev) * 3.4, 0.0, 1.0)
+	var night_f: float = clampf(-elev * 1.8, 0.0, 1.0)
+	var pitch: float = lerpf(-8.0, -74.0, day_f) if elev >= 0.0 else -22.0
+	var yaw: float = rad_to_deg(ang)
+	var sun_c := Color(0.45, 0.58, 0.88).lerp(Color(1.0, 0.62, 0.30), dusk_f).lerp(Color(1.0, 0.96, 0.88), day_f)
+	var zen := Color(0.02, 0.04, 0.09).lerp(Color(0.18, 0.24, 0.48), dusk_f).lerp(Color(0.14, 0.38, 0.78), day_f)
+	var hor := Color(0.08, 0.12, 0.20).lerp(Color(0.95, 0.54, 0.28), dusk_f).lerp(Color(0.68, 0.80, 0.90), day_f)
+	var sun_e: float = lerpf(0.24, 1.28, day_f) + dusk_f * 0.20
+	current_preset = Preset.NIGHT_CITY if night_f > 0.35 else (Preset.GOLDEN_SUNSET if dusk_f > 0.35 else Preset.DAY_CLEAR)
+	_apply_atmosphere(Vector3(pitch, yaw, 0.0), sun_c, sun_e, zen, hor, 0.42, night_f * 0.65, lerpf(0.0026, 0.0012, day_f), 0.14, lerpf(0.24, 1.0, day_f), 0.25, clampf(night_f + dusk_f * 0.6, 0.0, 1.0), night_f, day_f * 0.22 + dusk_f * 0.35)
+
 func step(delta: float, qual_idx: int) -> void:
+	if auto_cycle:
+		_apply_cycle_frame(delta)
+	if vol_mat:
+		vol_mat.set_shader_parameter("enabled", 0.0 if qual_idx == 0 else 1.0)
 	if _cam_ref and rain_pts.emitting:
 		rain_pts.global_position = _cam_ref.global_position + Vector3(0, 9.0, 0)
 		rain_pts.amount_ratio = 0.45 if qual_idx == 0 else (0.75 if qual_idx == 1 else 1.0)
-	if current_preset == Preset.MONSOON_RAIN:
+	if current_preset == Preset.MONSOON_RAIN and not auto_cycle:
 		flash_t -= delta
 		if flash_t <= 0.0:
 			flash_t = randf_range(6.0, 14.0)
